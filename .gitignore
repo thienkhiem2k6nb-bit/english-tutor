@@ -1,0 +1,24 @@
+# Environment and tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.idea/
+*.log
+.env
+.env.*
+
+# Downloaded binaries
+cloudflared
+cloudflared*
+
+# Model output caches
+eval_cache/
+
+# Third-party corpora and scorers (own licences; see README)
+data/
+third_party/
+
+# Regenerable intermediates; CSV/MD/PNG/JSON summaries in results/ are kept
+results/*.m2
+results/*.txt

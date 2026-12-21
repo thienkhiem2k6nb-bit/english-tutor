@@ -1,0 +1,13 @@
+.git
+.venv
+.idea
+.pytest_cache
+**/__pycache__
+*.log
+.env
+.env.*
+data
+third_party
+eval_cache
+results
+cloudflared*

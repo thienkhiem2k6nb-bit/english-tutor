@@ -1,0 +1,100 @@
+# Consensus-Based N-best Edit Voting for Precision-Oriented Grammatical Error Correction in Learner Chat
+
+A bilingual (Vietnamese–English) chat tutor. It extracts the English words from a
+code-mixed message, corrects them with `grammarly/coedit-large`, keeps only the ERRANT
+edits supported by enough of the N-best beams, and replies with `google/flan-t5-large`.
+
+```
+U ──> Stage 1: word-level LID (diacritics + phonotactics + wordfreq + HMM) ──> U_EN
+      Stage 2A: coedit-large (N beams) ─> ERRANT edits ─> voting ─> Y_GEC, A
+      Stage 2B: context buffer (BM25 + recency + importance) + U ─> flan-t5-large ─> Y_chat
+      Stage 3 : wait for both branches, return (Y_GEC, A, Y_chat)
+```
+
+## Project structure
+
+| Path | Contents |
+|---|---|
+| `pipeline.py` | The three stages, context buffer, model loading |
+| `lid_module.py` | Word-level language identification |
+| `app.py`, `index.html` | FastAPI server and web page |
+| `evaluate.py` | GEC evaluation (ERRANT P/R/F0.5, GLEU) |
+| `paper_experiments.py` | Tables, figures, latency and N sweep for the paper |
+| `pick_examples.py` | Selects qualitative examples |
+| `m2.py` | M² scoring helper |
+| `test_*.py` | Unit tests (no model download needed) |
+| `results/` | Paper tables and figures |
+| `Dockerfile` | Container for Hugging Face Spaces (port 7860) |
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+The first run downloads both models (about 3 GB each). On a 4 GB GPU (RTX 3050) both fit
+in bfloat16. Set `CHAT_DEVICE=cpu` if the GPU runs out of memory, or
+`GEC_DEVICE=cpu CHAT_DEVICE=cpu` without a GPU (about 8 GB RAM, slower).
+
+## Unit tests
+
+```bash
+.venv/bin/pytest
+```
+
+## Web demo
+
+```bash
+.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Open http://127.0.0.1:8000. Use a single worker: session history is kept in memory.
+There is no authentication.
+
+API: `POST /api/chat` `{message, session_id?}`, `DELETE /api/session/{id}`, `GET /api/health`.
+
+With Docker:
+
+```bash
+docker build -t english-tutor .
+docker run -p 7860:7860 english-tutor
+```
+
+## Reproducing the paper experiments
+
+Corpora and the M² scorer are **not** included in this repository. Obtain them under their
+own licences: [JFLEG](https://github.com/keisks/jfleg) (CC BY-NC-SA 4.0) and CoNLL-2014
+(research use only).
+
+```bash
+git clone --depth 1 https://github.com/keisks/jfleg data/jfleg
+git clone --depth 1 https://github.com/nusnlp/m2scorer third_party/m2scorer
+export CUDA_VISIBLE_DEVICES=          # paper runs use CPU, seed 42
+.venv/bin/python paper_experiments.py import     # prepare inputs (see note below)
+.venv/bin/python paper_experiments.py check
+.venv/bin/python paper_experiments.py table2     # table2_summary.{csv,md}
+.venv/bin/python paper_experiments.py figure     # fig_grouped_metrics.png
+.venv/bin/python paper_experiments.py latency
+.venv/bin/python paper_experiments.py generate --N 2 8 12   # slow, resumable
+.venv/bin/python paper_experiments.py sweep
+.venv/bin/python pick_examples.py                # qualitative_candidates.md
+```
+
+`import` reads the authors' N=4 beam outputs and data files (`--team PATH`), which are not
+distributed here. Without them, `table2` and later steps will not run as-is; the
+published outputs are in `results/`.
+
+Standalone JFLEG evaluation, which only needs the clone above:
+
+```bash
+.venv/bin/python evaluate.py --num-beams 2 4 8
+```
+
+## Known limitations
+
+- FLAN-T5 reads Vietnamese poorly (many characters are out of vocabulary), so replies rely
+  mostly on the English part and can be short or off-topic.
+- GEC only sees the extracted English words, so it may change capitalisation or add
+  articles where Vietnamese text was removed.
+- Sentences whose output exceeds 128 tokens are left unchanged, with a warning.
