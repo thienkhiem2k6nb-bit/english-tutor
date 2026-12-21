@@ -1,3 +1,9 @@
+---
+title: English Tutor
+sdk: docker
+app_port: 7860
+---
+
 # Consensus-Based N-best Edit Voting for Precision-Oriented Grammatical Error Correction in Learner Chat
 
 A bilingual (Vietnamese–English) chat tutor. It extracts the English words from a
