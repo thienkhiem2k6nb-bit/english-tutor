@@ -11,3 +11,4 @@ third_party
 eval_cache
 results
 cloudflared*
+sessions.db*

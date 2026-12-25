@@ -185,10 +185,7 @@ def select(aligner: Aligner, source: str, beams: list, edits: list, method: str,
     if method == "top1":
         return aligner.tokenise(beams[0][0])
     weights = softmax_weights([s for _, s in beams], temperature)
-    chosen = vote_edits(edits, weights, tau)      # fresh S(e) on every call
-    if method == "filtering":                     # only edits the top beam proposed
-        top = {e.key for e in edits[0]}
-        chosen = [e for e in chosen if e.key in top]
+    chosen = vote_edits(edits, weights, tau, method)      # fresh S(e) on every call
     corrected, _, _ = apply_edits(aligner.doc(source), chosen)
     return " ".join(corrected.split())
 

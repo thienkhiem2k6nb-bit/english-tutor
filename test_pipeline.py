@@ -5,8 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import create_app
-from pipeline import (ContextBuffer, Dialogue, Edit, TutorPipeline, apply_edits, build_lid,
-                      extract_edits, overlaps, softmax_weights, vote_edits)
+from pipeline import (Config, ContextBuffer, Dialogue, Edit, TutorPipeline, apply_edits,
+                      build_lid, compose_full_sentence, extract_edits, overlaps, softmax_weights,
+                      vote_edits)
 
 SAMPLE = "Tôi muốn book một flight ticket to London"
 
@@ -72,6 +73,21 @@ def test_conflict_prefers_score_then_rank():
     assert overlaps(edit("a", 0), edit("b", 1))
 
 
+def test_filtering_pool_is_the_top_beam_only():
+    def edit(repl, rank, start=1):
+        return Edit(start, start + 1, repl, [(repl, " ")], " ", "R", rank)
+
+    cands = lambda: [[edit("a", 0)], [edit("b", 1), edit("c", 1, 5)], [edit("b", 2), edit("c", 2, 5)]]
+    weights = [0.4, 0.3, 0.3]
+    assert [e.replacement for e in vote_edits(cands(), weights, 0.4, "voting")] == ["b", "c"]
+    # "b" is not in E(h_1), so it can neither be chosen nor win the conflict against "a".
+    assert [e.replacement for e in vote_edits(cands(), weights, 0.4, "filtering")] == ["a"]
+
+
+def test_uniform_weights():
+    assert softmax_weights([-1, -9], None) == [0.5, 0.5]
+
+
 def test_context_buffer_limits():
     buf = ContextBuffer()
     buf.add("My name is Lan and I like football", "Nice to meet you, Lan!")
@@ -83,29 +99,94 @@ def test_context_buffer_limits():
     assert ContextBuffer().build("hello") == ""
 
 
+def test_compose_full_sentence():
+    text = "Tôi like it nhưng he go home"
+    spans = [(4, 11), (18, 28)]
+    # A full stop added before Vietnamese text is removed, the last one stays.
+    assert compose_full_sentence(text, spans, ["like it.", "he goes home."]) == \
+        "Tôi like it nhưng he goes home."
+
+
 class FakeGec:
-    def correct(self, text):
+    def correct(self, text, run_starts=(), boundaries=()):
         return {"input": text, "corrected": text, "edits": [], "segments": [], "candidates": []}
 
 
 class FakeChat:
+    def __init__(self):
+        self.seen = []
+
     def reply(self, context, utterance):
+        self.seen.append((context, utterance))
         return "ok"
 
 
-def test_api_session_flow():
-    app = create_app(lambda: TutorPipeline(corrector=FakeGec(), dialogue=FakeChat()))
-    with TestClient(app) as client:
-        first = client.post("/api/chat", json={"message": SAMPLE, "session_id": "s"}).json()
-        second = client.post("/api/chat", json={"message": "Xin chào", "session_id": "s"}).json()
+def make_app(db, chat, mode="paper", translator=None):
+    cfg = Config(dialogue_mode=mode, session_db=str(db))
+    return create_app(lambda: TutorPipeline(cfg, FakeGec(), chat, translator))
+
+
+def post(client, message, session="s"):
+    return client.post("/api/chat", json={"message": message, "session_id": session}).json()
+
+
+def test_api_session_flow(tmp_path):
+    chat = FakeChat()
+    with TestClient(make_app(tmp_path / "s.db", chat)) as client:
+        first, second = post(client, SAMPLE), post(client, "Xin chào")
         assert first["reply"] == "ok" and first["gec"]["input"] == first["u_en"]
         assert second["gec"] is None and SAMPLE in second["context"]
+        assert chat.seen[0] == ("", SAMPLE)               # paper mode: FLAN-T5 reads raw U
         assert client.post("/api/chat", json={"message": "   "}).status_code == 422
         assert client.delete("/api/session/s").status_code == 200
+        assert post(client, "hello")["context"] == ""
         assert client.get("/").status_code == 200
+
+
+def test_history_survives_restart_and_is_shared_by_workers(tmp_path):
+    db = tmp_path / "s.db"
+    with TestClient(make_app(db, FakeChat())) as a, TestClient(make_app(db, FakeChat())) as b:
+        post(a, "My name is Lan and I like football")
+        assert "Lan" in post(b, "What is my name?")["context"]        # second worker
+    with TestClient(make_app(db, FakeChat())) as c:                   # restart
+        assert "Lan" in post(c, "What is my name?")["context"]
+        assert post(c, "What is my name?", session="other")["context"] == ""
+
+
+def test_context_limits_after_storage(tmp_path):
+    with TestClient(make_app(tmp_path / "s.db", FakeChat())) as client:
+        post(client, "My name is Lan and I like football")
+        for i in range(12):
+            post(client, f"Today we talked about topic number {i} at school with friends")
+        ctx = post(client, "Do you remember my name and football?")["context"]
+    assert 20 <= len(ctx.split()) <= 50 and "Lan" in ctx
+
+
+def test_bilingual_mode_feeds_and_stores_english(tmp_path):
+    class FakeTranslator:
+        def translate(self, texts):
+            return ["I am very tired today."]
+
+    chat = FakeChat()
+    app = make_app(tmp_path / "s.db", chat, "bilingual", FakeTranslator())
+    with TestClient(app) as client:
+        post(client, "Hôm nay tôi rất mệt")
+        second = post(client, "Why?")
+    assert chat.seen[0] == ("", "I am very tired today.")
+    assert chat.seen[1][1] == "Why?" and "tired" in second["context"] and "mệt" not in second["context"]
+
+
+def test_default_mode_and_validation(monkeypatch):
+    monkeypatch.delenv("DIALOGUE_MODE", raising=False)
+    assert Config().dialogue_mode == "paper" and Config().chat_model == "google/flan-t5-large"
+    monkeypatch.setenv("DIALOGUE_MODE", "bilingual")
+    assert Config().dialogue_mode == "bilingual"
+    with pytest.raises(ValueError):
+        Config(dialogue_mode="other")
 
 
 def test_reply_cleanup():
     assert Dialogue.clean("Bot: Nice to meet you.") == "Nice to meet you."
     assert Dialogue.clean("Hôm có th trnh p.") == Dialogue.FALLBACK
     assert Dialogue.clean("") == Dialogue.FALLBACK
+    assert Dialogue.clean("Nice to ⁇ you") == Dialogue.FALLBACK

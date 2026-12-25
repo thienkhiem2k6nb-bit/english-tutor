@@ -10,6 +10,7 @@ import asyncio
 import logging
 import os
 import sys
+import uuid
 
 MIN_FREE_VRAM_GB = 3.6      # hai model cần khoảng 3,5 GB
 
@@ -28,10 +29,13 @@ def choose_device() -> None:
 def show(result: dict) -> None:
     print(f"\n  Phần tiếng Anh : {result['u_en'] or '(không có)'}")
     gec = result["gec"]
+    if result.get("full_corrected"):
+        print(f"  Câu hoàn chỉnh : {result['full_corrected']}")
     if gec:
         print(f"  Đã sửa         : {gec['corrected']}")
         for e in gec["edits"]:
             print(f"      {e['original'] or '∅'} → {e['correction'] or '∅'}")
+            print(f"        💡 {e['explanation']}")
     print(f"  Tutor          : {result['reply']}")
     print(f"  Thời gian      : {result['timing_ms']['total']} ms\n")
 
@@ -42,6 +46,7 @@ async def chat() -> None:
 
     print("Đang nạp model, lần đầu có thể lâu...")
     tutor = TutorPipeline()
+    session_id = uuid.uuid4().hex                # mỗi lần chạy là một phiên mới
     print("Sẵn sàng. Ví dụ: Tôi muốn book một flight ticket to London")
     while True:
         try:
@@ -51,7 +56,7 @@ async def chat() -> None:
         if text.lower() in {"exit", "quit"}:
             break
         if text:
-            show(await tutor.run_turn("pycharm", text))
+            show(await tutor.run_turn(session_id, text))
 
 
 def main() -> None:

@@ -23,9 +23,13 @@ U ──> Stage 1: word-level LID (diacritics + phonotactics + wordfreq + HMM) �
 |---|---|
 | `pipeline.py` | The three stages, context buffer, model loading |
 | `lid_module.py` | Word-level language identification |
+| `bilingual.py` | Code-mixed text to English, for `DIALOGUE_MODE=bilingual` |
+| `session_store.py` | Conversation history in SQLite |
+| `explain.py` | Vietnamese explanation for each correction, from its ERRANT error type |
 | `app.py`, `index.html` | FastAPI server and web page |
 | `evaluate.py` | GEC evaluation (ERRANT P/R/F0.5, GLEU) |
 | `paper_experiments.py` | Tables, figures, latency and N sweep for the paper |
+| `run_experiments.py` | Metrics with CI, K ablation, BEA-2019 grid, sample conversations -> `results/experiment/` |
 | `pick_examples.py` | Selects qualitative examples |
 | `m2.py` | M² scoring helper |
 | `test_*.py` | Unit tests (no model download needed) |
@@ -55,8 +59,17 @@ in bfloat16. Set `CHAT_DEVICE=cpu` if the GPU runs out of memory, or
 .venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. Use a single worker: session history is kept in memory.
-There is no authentication.
+Open http://127.0.0.1:8000. There is no authentication.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DIALOGUE_MODE` | `paper` | `paper`: FLAN-T5 reads the raw message. `bilingual`: the message is first translated with `Helsinki-NLP/opus-mt-vi-en` (about 290 MB) |
+| `EDIT_MODE` | `voting` | `voting` or `filtering` (Algorithm 1) |
+| `SESSION_DB` | `sessions.db` | SQLite file with the conversation history, in plain text; must be on a local disk. Sessions unused for 30 days are deleted at start-up |
+| `MT_DEVICE` | `cpu` | Device of the translation model |
+
+History survives a restart and `--workers N` is supported, but every worker loads its own
+copy of the models.
 
 API: `POST /api/chat` `{message, session_id?}`, `DELETE /api/session/{id}`, `GET /api/health`.
 
@@ -91,6 +104,20 @@ export CUDA_VISIBLE_DEVICES=          # paper runs use CPU, seed 42
 distributed here. Without them, `table2` and later steps will not run as-is; the
 published outputs are in `results/`.
 
+JSON and CSV export of everything (after `import`), see `run_experiments.py --help`:
+
+```bash
+.venv/bin/python paper_experiments.py generate --N 1 2     # beams for the K ablation, slow
+.venv/bin/python run_experiments.py latency                # keep the machine idle
+.venv/bin/python run_experiments.py conversations
+.venv/bin/python run_experiments.py metrics
+.venv/bin/python run_experiments.py ablation
+.venv/bin/python run_experiments.py report
+```
+
+`run_experiments.py tune` (optional) needs
+[W&I+LOCNESS v2.1](https://www.cl.cam.ac.uk/research/nl/bea2019st/) unpacked in `data/bea19/`.
+
 Standalone JFLEG evaluation, which only needs the clone above:
 
 ```bash
@@ -99,8 +126,9 @@ Standalone JFLEG evaluation, which only needs the clone above:
 
 ## Known limitations
 
-- FLAN-T5 reads Vietnamese poorly (many characters are out of vocabulary), so replies rely
-  mostly on the English part and can be short or off-topic.
-- GEC only sees the extracted English words, so it may change capitalisation or add
-  articles where Vietnamese text was removed.
+- In `paper` mode FLAN-T5 reads Vietnamese poorly (many characters are out of vocabulary), so
+  replies rely mostly on the English part and can be short or off-topic.
+- GEC only sees the extracted English words. Inserted articles and first-letter case changes
+  are discarded where Vietnamese was cut out, which also discards the few that were right
+  (`đến london` is not capitalised).
 - Sentences whose output exceeds 128 tokens are left unchanged, with a warning.

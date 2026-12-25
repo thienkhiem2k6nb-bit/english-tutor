@@ -42,6 +42,9 @@
   .tag { font-size:11px; border:1px solid var(--line); border-radius:6px; padding:0 6px;
          color:var(--muted); }
   meter { width:70px; margin-left:auto; }
+  .final { background:var(--okbg); border-radius:10px; padding:8px 12px; margin-bottom:10px; }
+  .final-label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ok); }
+  .why { flex-basis:100%; font-size:13px; color:var(--muted); }
   details { margin-top:8px; font-size:13px; color:var(--muted); }
   .tok { display:inline-block; margin:2px; padding:0 6px; border-radius:6px;
          border:1px solid var(--line); }
@@ -90,6 +93,12 @@ function showHint() {
 function feedbackCard(data) {
   const card = el("section", "card");
   card.appendChild(el("h2", "", "Grammar Feedback"));
+  if (data.full_corrected) {
+    const box = el("div", "final");
+    box.appendChild(el("div", "final-label", "Câu hoàn chỉnh"));
+    box.appendChild(el("div", "sentence", data.full_corrected));
+    card.appendChild(box);
+  }
   const gec = data.gec;
   if (!gec) {
     card.appendChild(el("div", "", "Không tìm thấy phần tiếng Anh trong câu này."));
@@ -123,6 +132,7 @@ function feedbackCard(data) {
         const meter = el("meter");
         meter.min = 0; meter.max = 1; meter.value = e.score;
         li.append(meter, `S(e) ${e.score.toFixed(2)}`);
+        if (e.explanation) li.appendChild(el("div", "why", "💡 " + e.explanation));
         list.appendChild(li);
       }
       card.appendChild(list);
@@ -140,6 +150,7 @@ function feedbackCard(data) {
   }
   details.append(el("div", "", "Stage 1 – p(EN) từng từ:"), toks,
                  el("div", "", `U_EN: ${data.u_en || "∅"}`),
+                 el("div", "", `Chat input (${data.dialogue_mode}): ${data.chat_input}`),
                  el("div", "", `Context C: ${data.context || "∅"}`));
   for (const c of (gec ? gec.candidates : []))
     details.appendChild(el("div", "", `w=${c.weight.toFixed(2)} · ${c.text}`));

@@ -81,6 +81,13 @@ class LIDResult:
     tokens: List[TokenLID] = field(default_factory=list)
     isolated_en: str = ""     # U_EN
     has_english: bool = False
+    normalized: str = ""      # NFC-normalised utterance the offsets below refer to
+    # U_EN is made of runs of neighbouring English tokens, joined where Vietnamese was cut.
+    en_runs: List[Tuple[int, int]] = field(default_factory=list)  # char spans in `normalized`
+    en_run_starts: List[int] = field(default_factory=list)        # start of each run in U_EN
+    # Code-switch boundaries: char offsets in U_EN where Vietnamese words were removed.
+    # A run that opens a sentence of the utterance is not a boundary.
+    boundaries: List[int] = field(default_factory=list)
 
     @property
     def tags(self) -> List[str]:
@@ -465,6 +472,7 @@ def forward_backward(p_en: Sequence[float], switch_prob: float) -> List[float]:
 _OPENERS = set("([{\"“‘'«")
 _TRAILING_STRIP = ",;:-–—/([{\"“‘«"
 _LEADING_STRIP = ",;:.!?-–—/)]}\"”’»"
+_SENTENCE_END = (".", "!", "?", "…")
 _HARD_SOURCES = {"diacritic", "contraction"}
 
 
@@ -550,9 +558,10 @@ class WordLevelLID:
             out[i].p_en_raw = round(p_raw, 4)
             out[i].source = src
 
-        isolated = self._isolate_english(out)
+        isolated, runs, run_starts, boundaries = self._isolate_english(out, text)
         return LIDResult(raw_utterance=utterance, tokens=out, isolated_en=isolated,
-                         has_english=any(t.lang == EN for t in out))
+                         has_english=any(t.lang == EN for t in out), normalized=text,
+                         en_runs=runs, en_run_starts=run_starts, boundaries=boundaries)
 
     __call__ = identify
 
@@ -561,12 +570,9 @@ class WordLevelLID:
 
     # ------------------------------------------------------- U_EN extraction
     @staticmethod
-    def _isolate_english(toks: List[TokenLID]) -> str:
-        """Keep EN words plus numbers/punctuation that attach to EN words.
-
-        Original spacing is kept between originally adjacent kept tokens
-        ("it," / "I'm"); a single space joins spans separated by removed words.
-        """
+    def _keep_flags(toks: List[TokenLID]) -> List[bool]:
+        """Which tokens belong to U_EN: EN words plus numbers/punctuation that
+        attach to EN words."""
         n = len(toks)
 
         def neighbour_word(i: int, step: int) -> Optional[TokenLID]:
@@ -591,22 +597,48 @@ class WordLevelLID:
                     keep[i] = next_en
                 else:
                     keep[i] = prev_en
+        return keep
 
-        parts: List[str] = []
-        last: Optional[int] = None
-        for i in range(n):
-            if not keep[i]:
-                continue
-            if last is not None:
-                adjacent = last == i - 1 and toks[last].end == toks[i].start
-                if not adjacent:
-                    parts.append(" ")
-            parts.append(toks[i].token)
-            last = i
+    @classmethod
+    def _isolate_english(cls, toks: List[TokenLID], text: str):
+        """Build U_EN from the kept tokens and remember where Vietnamese was cut out.
 
-        s = "".join(parts).strip()
-        s = s.lstrip(_LEADING_STRIP + " ").rstrip(_TRAILING_STRIP + " ")
-        return s
+        Original spacing is kept between originally adjacent kept tokens
+        ("it," / "I'm"); a single space joins spans separated by removed words.
+
+        Returns (U_EN, runs, run_starts, boundaries), see ``LIDResult``.
+        """
+        kept = [i for i, k in enumerate(cls._keep_flags(toks)) if k]
+        while kept and toks[kept[0]].token in _LEADING_STRIP:
+            kept.pop(0)
+        while kept and toks[kept[-1]].token in _TRAILING_STRIP:
+            kept.pop()
+
+        def word_removed(lo: int, hi: int) -> bool:
+            return any(t.source not in ("punct", "num") for t in toks[lo:hi])
+
+        out = ""
+        runs: List[Tuple[int, int]] = []
+        run_starts: List[int] = []
+        boundaries: List[int] = []
+        prev = -1
+        for i in kept:
+            t = toks[i]
+            if out and not (prev == i - 1 and toks[prev].end == t.start):
+                out += " "
+            if runs and prev == i - 1:
+                runs[-1] = (runs[-1][0], t.end)
+            else:
+                runs.append((t.start, t.end))
+                run_starts.append(len(out))
+                opens_sentence = text[:t.start].rstrip()[-1:] in _SENTENCE_END
+                if word_removed(prev + 1, i) and not opens_sentence:
+                    boundaries.append(len(out))
+            out += t.token
+            prev = i
+        if kept and word_removed(prev + 1, len(toks)):
+            boundaries.append(len(out))
+        return out, runs, run_starts, boundaries
 
 
 # ════════════════════════════════════════════════════════════════════════════

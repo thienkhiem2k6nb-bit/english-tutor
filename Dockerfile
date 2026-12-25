@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    HF_HOME=/home/user/.cache/huggingface
+    HF_HOME=/home/user/.cache/huggingface \
+    SESSION_DB=/home/user/sessions.db
 
 # Hugging Face Spaces runs containers as UID 1000.
 RUN useradd --create-home --uid 1000 user
@@ -19,5 +20,5 @@ COPY --chown=user:user . .
 USER user
 
 EXPOSE 7860
-# One worker only: session history is kept in memory.
+# Every extra worker loads its own copy of the models (about 6 GB RAM on CPU).
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "7860"]

@@ -99,10 +99,15 @@ class Generator:
                        truncation=True, max_length=self.cfg.max_input_tokens)
         with self.torch.inference_mode():
             out = self.model.generate(
-                **enc, num_beams=n, num_return_sequences=n, do_sample=False, early_stopping=True,
+                **enc, num_beams=n, num_return_sequences=n, do_sample=False, early_stopping=n > 1,
                 max_new_tokens=self.cfg.max_output_tokens, output_scores=True, return_dict_in_generate=True)
         texts = self.tok.batch_decode(out.sequences, skip_special_tokens=True)
-        scores = out.sequences_scores.tolist()
+        if n > 1:
+            scores = out.sequences_scores.tolist()
+        else:                        # greedy search reports no beam score: same definition by hand
+            step = self.model.compute_transition_scores(out.sequences, out.scores, normalize_logits=True)
+            length = (out.sequences[:, 1:] != self.tok.pad_token_id).sum(1)
+            scores = (step.nan_to_num(neginf=0.0).sum(1) / length).tolist()
         return [[[texts[j].strip(), scores[j]] for j in range(k * n, (k + 1) * n)]
                 for k in range(len(sentences))]
 
