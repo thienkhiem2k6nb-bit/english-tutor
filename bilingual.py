@@ -90,12 +90,14 @@ def from_phrases(segment: str, extra: Mapping[str, str] = {}) -> Optional[str]:
     return " ".join(out)
 
 
-def whole_draft(lid: LIDResult, translations: Sequence[str]) -> Optional[Tuple[str, List[Tuple[int, int]]]]:
+def whole_draft(lid: LIDResult, translations: Sequence[str],
+                names: Sequence[str] = ()) -> Optional[Tuple[str, List[Tuple[int, int]]]]:
     """The first whole-sentence translation that keeps the learner's meaning, with the learner's
     own word forms put back; None when there is none."""
     for text in translations:
         text = text.strip()
-        if faithful(lid.normalized, lid.isolated_en, text):
+        if all(n in words(text.replace("'s", "")) for n in names) \
+                and faithful(lid.normalized, lid.isolated_en, text):
             return restore(lid.isolated_en, text)
     return None
 
@@ -137,7 +139,8 @@ def _translate_segment(core: str, translate, extra: Mapping[str, str]) -> str:
 
 
 def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
-               nbest: Optional[Callable[[str], List[str]]] = None) -> Tuple[str, List[Tuple[int, int]]]:
+               nbest: Optional[Callable[[str], List[str]]] = None,
+               names: Sequence[str] = ()) -> Tuple[str, List[Tuple[int, int]]]:
     """The whole utterance in English, plus the char spans typed by the learner.
 
     "tooday, tôi ate bữa sáng" -> "tooday, I ate breakfast", spans of "tooday," and "ate".
@@ -148,11 +151,13 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
     if not any(t.lang == VI for t in lid.tokens):
         return text, [(0, len(text))]
     if not lid.en_runs:                                 # Vietnamese only
-        return translate([text])[0].strip(), []
+        options = nbest(text) if nbest and names else translate([text])
+        kept = [o for o in options if all(n in o for n in names)]
+        return (kept or options)[0].strip(), []
 
     if nbest is not None:
         translations = nbest(text)
-        draft = whole_draft(lid, translations)
+        draft = whole_draft(lid, translations, names)
         if draft:
             return draft
         translate = lambda texts: [pick_supported(nbest(t), translations) for t in texts]

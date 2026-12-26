@@ -27,6 +27,13 @@ _NEGATION = re.compile(r"n['’]t\b|\b(?:not|no|never|nothing|nobody|none|withou
 _VI_NEGATION = re.compile(r"\b(?:không|chưa|chẳng|đừng|chả|khỏi)\b", re.I)
 
 
+# Relatives the translation must mention: "Mẹ của Lan is a doctor" is not "Lan is a doctor".
+_KIN = {"mẹ": "mother mom mum mama", "bố": "father dad daddy", "vợ": "wife", "chồng": "husband",
+        "con trai": "son sons boy", "con gái": "daughter daughters girl",
+        "anh trai": "brother brothers", "em trai": "brother brothers",
+        "chị gái": "sister sisters", "em gái": "sister sisters"}
+
+
 def words(text: str) -> List[str]:
     return _WORD.findall(text.replace("’", "'"))
 
@@ -55,6 +62,11 @@ def faithful(utterance: str, english_part: str, translation: str) -> bool:
     neither lost nor invented."""
     if any(ord(c) > 127 and c.isalpha() for c in translation) or not translation:
         return False
+    said_words = {re.sub(r"'s$", "", w.lower()) for w in words(translation)}
+    for vi, en in _KIN.items():
+        if re.search(rf"\b{vi}\b", utterance, re.I) and not said_words & set(en.split()) \
+                and not (vi in {"mẹ", "bố"} and "parents" in said_words):
+            return False
     if not _content(english_part) <= {_stem(w) for w in words(translation)}:
         return False
     people = {_PERSON[w.lower()] for w in words(english_part) if w.lower() in _PERSON}

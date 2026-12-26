@@ -112,7 +112,7 @@ class FakeGec:
         return {"input": text, "corrected": text, "edits": [], "segments": [], "candidates": []}
 
 
-    def correct_sentence(self, text, learner, vi_past=False):
+    def correct_sentence(self, text, learner, vi_past=False, names=()):
         return {**self.correct(text), "corrected": text.replace("tooday", "Today"), "notes": []}
 
     def parse(self, text):

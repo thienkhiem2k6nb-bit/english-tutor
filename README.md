@@ -25,6 +25,7 @@ U ──> Stage 1: word-level LID (diacritics + phonotactics + wordfreq + HMM) �
 | `lid_module.py` | Word-level language identification |
 | `bilingual.py` | Whole utterance in English with the learner's words kept (`DIALOGUE_MODE=bilingual`) |
 | `meaning.py` | Refuses translations and edits that change what the learner said |
+| `names.py` | Finds Vietnamese names and protects them from translation and correction |
 | `cases.py` | Clear spelling, agreement and tense errors; usage notes; check that replies invent nothing |
 | `session_store.py` | Conversation history in SQLite |
 | `explain.py` | Vietnamese explanation for each correction, from its ERRANT error type |
@@ -89,6 +90,8 @@ This mode is not the system of the paper; `paper` mode and the experiments do no
 1. `tooday, tôi ate bữa sáng` -> `tooday, I ate breakfast`: the whole message is
    translated and the learner's own English forms are put back. A translation that loses a content
    word, a person or a negation is refused; if all are, only the Vietnamese pieces are translated.
+   Vietnamese names, places and dishes are swapped for names the models copy (`Hoa` -> `Mary`)
+   and put back afterwards without marks (`Hoa`, `Da Nang`), so `Đức` is not read as "Germany".
 2. Clear errors are repaired before the beam search: non-words, subject-verb agreement with a
    pronoun, and tense against a time expression (`yesterday`, `tomorrow`, or Vietnamese `đã`).
    Candidates that still contain one lose 0.5 in score. Edits that add or
@@ -152,6 +155,8 @@ Standalone JFLEG evaluation, which only needs the clone above:
 - In `paper` mode GEC only sees the extracted English words. Inserted articles and first-letter case changes
   are discarded where Vietnamese was cut out, which also discards the few that were right
   (`đến london` is not capitalised).
+- Names are found by capital letters, titles (`chị hồng`), context and word lists. In lower case a
+  name that is also a word (`với hoa`, `với sơn`) or a rare name can still be translated.
 - In `bilingual` mode the translation model is small: on 30 new hand-written code-mixed sentences
   24 outputs matched a reference. The wrong ones can still change the meaning; the grammar card shows the English draft, and marks edits that only fix our translation.
 - Sentences whose output exceeds 128 tokens are left unchanged, with a warning.

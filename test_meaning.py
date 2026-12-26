@@ -13,6 +13,8 @@ from pipeline import build_lid
     ("She always đi học", "She always", "He always goes to school.", False),
     ("Giáo viên said we must học", "said we must", "The teacher said we should study.", False),
     ("Could you nói chậm hơn?", "Could you", "Isn't it easier if you could talk slower?", False),
+    ("Mẹ của Lan is a doctor", "is a doctor", "Lan is a doctor", False),
+    ("Mẹ của Lan is a doctor", "is a doctor", "Lan's mother is a doctor", True),
     ("Bạn có like it không?", "like it", "Do you like it?", True),
     ("Hôm qua I buyed sách", "I buyed", "Yesterday I bought books.", True),
 ])

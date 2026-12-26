@@ -30,8 +30,9 @@ from wordfreq import word_frequency
 from bilingual import full_draft
 from cases import find_issues, new_things, repaired, spelling_fix, usage_notes
 from explain import explain
-from lid_module import VI, LIDResult, WordLevelLID
+from lid_module import EN, VI, LIDResult, WordLevelLID
 from meaning import changes_meaning
+from names import mask_names, unmask
 from session_store import SessionStore
 
 logger = logging.getLogger("tutor")
@@ -446,9 +447,10 @@ class Corrector:
         with self.lm.lock:
             return self.annotator.parse(text, tokenise=True)
 
-    def correct_sentence(self, text: str, learner: Sequence[tuple], vi_past: bool = False) -> dict:
+    def correct_sentence(self, text: str, learner: Sequence[tuple], vi_past: bool = False,
+                         names: Sequence[str] = ()) -> dict:
         """Whole-sentence correction. ``learner``: char spans of ``text`` typed by the learner,
-        the rest is our translation.
+        the rest is our translation. ``names``: words no edit may touch.
 
         Clear errors (cases.py) are repaired before the beam search: CoEdIT is easily thrown
         off by them ("tooday" -> "Too today" / "Yesterday"). All edits are still measured
@@ -475,7 +477,9 @@ class Corrector:
             cand_edits = [extract_edits(self.annotator, orig, docs[k], rank) if beams[k][0] else []
                           for rank, k in enumerate(order)]
             cand_edits = [[e for e in c if not changes_meaning(
-                e.type, orig[e.start:e.end].text, e.replacement)] for c in cand_edits]
+                e.type, orig[e.start:e.end].text, e.replacement)
+                and not any(t.text in names and t.text not in e.replacement.split()
+                            for t in orig[e.start:e.end])] for c in cand_edits]
             edits = vote_edits(cand_edits, weights, self.cfg.tau, self.cfg.edit_mode)
             corrected, segments, meta = apply_edits(orig, edits)
             notes = usage_notes(parse(corrected))
@@ -625,12 +629,22 @@ class TutorPipeline:
 
     def correct_whole(self, lid: LIDResult):
         """Bilingual mode, branch A. Returns (Y_GEC or None, the draft in English)."""
-        draft, learner = full_draft(lid, self.translator.translate,
-                                    getattr(self.translator, "nbest", None))
-        if not learner or not draft:                    # nothing of the learner's to correct
-            return None, draft
         vi_past = any(t.lang == VI and t.token.lower() == "đã" for t in lid.tokens)
-        return self.corrector.correct_sentence(draft, learner, vi_past), draft
+        masked, names = mask_names(lid.normalized)      # Hoa must not become "flower"
+        # "đã acknowledged": the English verb follows; "đã" alone became "whoa, whoa, whoa".
+        for t, following in zip(lid.tokens, lid.tokens[1:]):
+            if t.token.lower() == "đã" and following.lang == EN and "chưa" not in masked.lower():
+                masked = re.sub(rf"\bđã\s+(?={re.escape(following.token)})", "", masked, flags=re.I)
+        # A lone "hoa" that is no name: without marks the LID takes it for English.
+        masked = re.sub(r"\bhoa\b(?=\s*(?:[.,!?]|$|[a-z]+\b))", "flowers", masked)
+        if masked != lid.normalized:
+            lid = self.lid(masked)
+        draft, learner = full_draft(lid, self.translator.translate,
+                                    getattr(self.translator, "nbest", None), tuple(names))
+        if not learner or not draft:                    # nothing of the learner's to correct
+            return None, unmask(draft, names)
+        gec = self.corrector.correct_sentence(draft, learner, vi_past, tuple(names))
+        return unmask(gec, names), unmask(draft, names)
 
     def chat(self, session_id: str, text: str):
         """Branch B. ``text``: the user's turn as FLAN-T5 reads it. Returns (Y_chat, C)."""
