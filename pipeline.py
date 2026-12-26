@@ -3,8 +3,11 @@
 Stage 1  word-level LID  ->  U_EN (English part of U); U is kept unchanged
 Stage 2  A: CoEdIT + N-best edit voting on U_EN   ->  Y_GEC, A
          B: FLAN-T5 on context buffer C + U       ->  Y_chat
-            (DIALOGUE_MODE=bilingual: U is put into English first)
 Stage 3  turn-level barrier: both branches finish  ->  (Y_GEC, A, Y_chat)
+
+DIALOGUE_MODE=bilingual replaces stage 2 by a whole-sentence version: U is put into English
+with the learner's own words kept, corrected with the case checks of ``cases.py`` in the
+vote, and FLAN-T5 answers the corrected sentence (so B runs after A).
 """
 
 from __future__ import annotations
@@ -24,9 +27,11 @@ from typing import List, Optional, Sequence
 from rank_bm25 import BM25Plus
 from wordfreq import word_frequency
 
-from bilingual import to_english
+from bilingual import full_draft
+from cases import find_issues, new_things, repaired, spelling_fix, usage_notes
 from explain import explain
-from lid_module import LIDResult, WordLevelLID
+from lid_module import VI, LIDResult, WordLevelLID
+from meaning import changes_meaning
 from session_store import SessionStore
 
 logger = logging.getLogger("tutor")
@@ -50,13 +55,16 @@ class Config:
     edit_mode: str = field(default_factory=lambda: os.getenv("EDIT_MODE", "voting"))   # or "filtering"
     # Not part of Algorithm 1: drop articles / capitals added where Vietnamese was cut out.
     boundary_filter: bool = True
+    # Bilingual mode only: subtracted from z_k for every clear error (cases.py) that
+    # candidate k still contains.
+    case_penalty: float = 0.5
     # Dialogue
     chat_max_input_tokens: int = 384
     chat_max_new_tokens: int = 80
     context_min_words: int = 20
     context_max_words: int = 50
     # "paper": FLAN-T5 reads the raw utterance U, as in the paper (default).
-    # "bilingual": U is translated into English before it reaches FLAN-T5.
+    # "bilingual": U becomes one English sentence, is corrected, then answered.
     dialogue_mode: str = field(default_factory=lambda: os.getenv("DIALOGUE_MODE", "paper"))
     mt_model: str = "Helsinki-NLP/opus-mt-vi-en"
     # The main branch only has an old pickle checkpoint, which can run code when loaded;
@@ -434,6 +442,59 @@ class Corrector:
         scores = out.sequences_scores.float().tolist()
         return [(t.strip(), s) for t, s, ok in zip(texts, scores, finished) if ok]
 
+    def parse(self, text: str):
+        with self.lm.lock:
+            return self.annotator.parse(text, tokenise=True)
+
+    def correct_sentence(self, text: str, learner: Sequence[tuple], vi_past: bool = False) -> dict:
+        """Whole-sentence correction. ``learner``: char spans of ``text`` typed by the learner,
+        the rest is our translation.
+
+        Clear errors (cases.py) are repaired before the beam search: CoEdIT is easily thrown
+        off by them ("tooday" -> "Too today" / "Yesterday"). All edits are still measured
+        against the learner's text, and z_k is lowered for every clear error left in h_k."""
+        def parse(t):
+            return self.annotator.parse(t, tokenise=True)
+
+        with self.lm.lock:
+            orig = parse(text)
+            mine = [any(t.idx < e and s < t.idx + len(t) for s, e in learner) for t in orig]
+            # A capital inside the sentence marks a name; the first word is checked anyway.
+            misspelled = {t.lower_ for t, own in zip(orig, mine)
+                          if own and spelling_fix(t.text if t.i else t.lower_)}
+            source = repaired(parse, text, misspelled, vi_past)
+            beams = self.candidates(source)
+            if not beams:
+                return {"input": text, "corrected": text, "edits": [], "candidates": [],
+                        "segments": [{"text": text, "edit": None}], "too_long": True, "notes": []}
+            docs = [parse(t) for t, _ in beams]
+            issues = [find_issues(d, misspelled, vi_past) for d in docs]
+            z = [s - self.cfg.case_penalty * len(i) for (_, s), i in zip(beams, issues)]
+            order = sorted(range(len(beams)), key=lambda k: -z[k])     # h_1 = best after the checks
+            weights = softmax_weights([z[k] for k in order], self.cfg.temperature)
+            cand_edits = [extract_edits(self.annotator, orig, docs[k], rank) if beams[k][0] else []
+                          for rank, k in enumerate(order)]
+            cand_edits = [[e for e in c if not changes_meaning(
+                e.type, orig[e.start:e.end].text, e.replacement)] for c in cand_edits]
+            edits = vote_edits(cand_edits, weights, self.cfg.tau, self.cfg.edit_mode)
+            corrected, segments, meta = apply_edits(orig, edits)
+            notes = usage_notes(parse(corrected))
+        n = len(orig)
+        for m in meta:
+            a, b = m["start"], m["end"]
+            # An insertion is the learner's omission between two of their own words, or next
+            # to one when it completes a verb (I [will] eat).
+            sides = [mine[i] for i in (a - 1, a) if 0 <= i < n]
+            own = any(mine[a:b]) if b > a else any(sides) if ":VERB" in m["type"] else all(sides)
+            m["origin"] = "learner" if own else "translation"
+            m["explanation"] = explain(m["type"], m["original"], m["correction"])
+        return {"input": text, "corrected": corrected, "edits": meta, "segments": segments,
+                "mode": self.cfg.edit_mode, "notes": notes,
+                "source": source,                        # what CoEdIT has read
+                "candidates": [{"text": beams[k][0], "score": round(beams[k][1], 4),
+                                "weight": round(w, 4), "issues": [i.case for i in issues[k]]}
+                               for k, w in zip(order, weights)]}
+
     def correct(self, text: str, run_starts: Sequence[int] = (),
                 boundaries: Sequence[int] = ()) -> dict:
         """``run_starts`` / ``boundaries``: char offsets in ``text``, see ``LIDResult``."""
@@ -469,6 +530,7 @@ class Dialogue:
                   "no_repeat_ngram_size": 3,
                   "encoder_no_repeat_ngram_size": 5,    # do not parrot the prompt
                   "repetition_penalty": 1.3}
+    GROUNDED = "That's good to know. Can you tell me more about it?"
     FALLBACK = "I didn't quite get that. Could you tell me more in English?"
 
     def prompt(self, context: str, utterance: str) -> str:
@@ -485,6 +547,23 @@ class Dialogue:
                     **enc, max_new_tokens=self.cfg.chat_max_new_tokens, **self.GENERATION)
             text = self.lm.tokenizer.decode(out[0], skip_special_tokens=True)
         return self.clean(text)
+
+    def grounded_reply(self, context: str, utterance: str, parse) -> str:
+        """Best of the 4 beams that names nothing the learner did not mention; a neutral
+        question when all of them do."""
+        import torch
+
+        with self.lm.lock:
+            enc = self.lm.encode(self.prompt(context, utterance), self.cfg.chat_max_input_tokens)
+            with torch.inference_mode():
+                out = self.lm.model.generate(**enc, max_new_tokens=self.cfg.chat_max_new_tokens,
+                                             num_return_sequences=4, **self.GENERATION)
+            texts = self.lm.tokenizer.batch_decode(out, skip_special_tokens=True)
+        known = [parse(utterance), parse(context)]
+        for text in map(self.clean, texts):
+            if text != self.FALLBACK and not new_things(parse(text), *known):
+                return text
+        return self.GROUNDED
 
     @classmethod
     def clean(cls, text: str) -> str:
@@ -503,6 +582,17 @@ class Translator:
         self.lm = Seq2Seq(cfg.mt_model, cfg.mt_device, revision=cfg.mt_revision,
                           use_safetensors=True)
         self.lm.model.generation_config.max_length = None     # max_new_tokens is used instead
+
+    def nbest(self, text: str, n: int = 8) -> List[str]:
+        import torch
+
+        with self.lm.lock, torch.inference_mode():
+            enc = self.lm.encode(text, 256)
+            limit = 2 * enc.input_ids.shape[1] + 20
+            out = self.lm.model.generate(**enc, max_new_tokens=limit, num_beams=n,
+                                         num_return_sequences=n, do_sample=False,
+                                         no_repeat_ngram_size=3)       # "wake up, wake up, ..."
+            return self.lm.tokenizer.batch_decode(out, skip_special_tokens=True)
 
     def translate(self, texts: List[str]) -> List[str]:
         import torch
@@ -533,16 +623,24 @@ class TutorPipeline:
     def reset(self, session_id: str) -> None:
         self.store.delete(session_id)
 
-    def chat(self, session_id: str, lid: LIDResult):
-        """Branch B. Returns (Y_chat, C, the user text FLAN-T5 has read)."""
+    def correct_whole(self, lid: LIDResult):
+        """Bilingual mode, branch A. Returns (Y_GEC or None, the draft in English)."""
+        draft, learner = full_draft(lid, self.translator.translate,
+                                    getattr(self.translator, "nbest", None))
+        if not learner or not draft:                    # nothing of the learner's to correct
+            return None, draft
+        vi_past = any(t.lang == VI and t.token.lower() == "đã" for t in lid.tokens)
+        return self.corrector.correct_sentence(draft, learner, vi_past), draft
+
+    def chat(self, session_id: str, text: str):
+        """Branch B. ``text``: the user's turn as FLAN-T5 reads it. Returns (Y_chat, C)."""
         mode = self.cfg.dialogue_mode
-        text = lid.raw_utterance
-        if mode == "bilingual":
-            text = to_english(lid, self.translator.translate)
         buffer = ContextBuffer(self.cfg.context_min_words, self.cfg.context_max_words,
                                turns=self.store.turns(session_id, mode))
         context = buffer.build(text)
-        return self.dialogue.reply(context, text), context, text
+        if mode == "bilingual":
+            return self.dialogue.grounded_reply(context, text, self.corrector.parse), context
+        return self.dialogue.reply(context, text), context
 
     @staticmethod
     async def _timed(fn, *args):
@@ -558,24 +656,33 @@ class TutorPipeline:
         async with lock:
             lid = self.lid(utterance)                  # Stage 1
 
-            async def no_gec():
-                return None, 0
+            if self.cfg.dialogue_mode == "bilingual":
+                # The tutor answers the corrected sentence, so the branches run in turn.
+                (gec, draft), gec_ms = await self._timed(self.correct_whole, lid)
+                chat_input = gec["corrected"] if gec else draft
+                (reply, context), chat_ms = await self._timed(self.chat, session_id, chat_input)
+            else:
+                async def no_gec():
+                    return None, 0
 
-            gec_job = (self._timed(self.corrector.correct, lid.isolated_en, lid.en_run_starts,
-                                   lid.boundaries)
-                       if lid.isolated_en else no_gec())
-            chat_job = self._timed(self.chat, session_id, lid)
-            # Stages 2 + 3: run in parallel and wait for BOTH (barrier).
-            results = await asyncio.gather(gec_job, chat_job, return_exceptions=True)
-            for r in results:
-                if isinstance(r, BaseException):
-                    raise r
-            (gec, gec_ms), ((reply, context, chat_input), chat_ms) = results
+                draft, chat_input = None, lid.raw_utterance
+                gec_job = (self._timed(self.corrector.correct, lid.isolated_en, lid.en_run_starts,
+                                       lid.boundaries)
+                           if lid.isolated_en else no_gec())
+                chat_job = self._timed(self.chat, session_id, chat_input)
+                # Stages 2 + 3: run in parallel and wait for BOTH (barrier).
+                results = await asyncio.gather(gec_job, chat_job, return_exceptions=True)
+                for r in results:
+                    if isinstance(r, BaseException):
+                        raise r
+                (gec, gec_ms), ((reply, context), chat_ms) = results
             # Weighted by the original words: they may state the fact in Vietnamese.
             await asyncio.to_thread(self.store.add, session_id, self.cfg.dialogue_mode,
                                     chat_input, reply, importance(utterance))
-        full = None                                    # whole utterance, English corrected
-        if gec and gec.get("runs_corrected"):
+        # Bilingual mode: the corrected English sentence. Paper mode: the utterance with its
+        # English part corrected, None when it cannot be rebuilt.
+        full = chat_input if draft is not None else None
+        if draft is None and gec and gec.get("runs_corrected"):
             full = compose_full_sentence(lid.normalized, lid.en_runs, gec["runs_corrected"])
 
         return {
@@ -584,7 +691,8 @@ class TutorPipeline:
             "u_en": lid.isolated_en,
             "boundaries": lid.boundaries,
             "tokens": [{"token": t.token, "lang": t.lang, "p_en": t.p_en} for t in lid.tokens],
-            "full_corrected": full,                      # None when it cannot be rebuilt
+            "draft": draft,                              # U in English, learner's words kept
+            "full_corrected": full,
             "gec": gec,                                  # None when there is no English
             "reply": reply,
             "context": context,

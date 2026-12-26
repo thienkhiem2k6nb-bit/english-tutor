@@ -23,7 +23,9 @@ U ──> Stage 1: word-level LID (diacritics + phonotactics + wordfreq + HMM) �
 |---|---|
 | `pipeline.py` | The three stages, context buffer, model loading |
 | `lid_module.py` | Word-level language identification |
-| `bilingual.py` | Code-mixed text to English, for `DIALOGUE_MODE=bilingual` |
+| `bilingual.py` | Whole utterance in English with the learner's words kept (`DIALOGUE_MODE=bilingual`) |
+| `meaning.py` | Refuses translations and edits that change what the learner said |
+| `cases.py` | Clear spelling, agreement and tense errors; usage notes; check that replies invent nothing |
 | `session_store.py` | Conversation history in SQLite |
 | `explain.py` | Vietnamese explanation for each correction, from its ERRANT error type |
 | `app.py`, `index.html` | FastAPI server and web page |
@@ -63,7 +65,7 @@ Open http://127.0.0.1:8000. There is no authentication.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DIALOGUE_MODE` | `paper` | `paper`: FLAN-T5 reads the raw message. `bilingual`: the message is first translated with `Helsinki-NLP/opus-mt-vi-en` (about 290 MB) |
+| `DIALOGUE_MODE` | `paper` | `paper`: FLAN-T5 reads the raw message. `bilingual`: whole-sentence tutoring, see below; also loads `Helsinki-NLP/opus-mt-vi-en` (about 290 MB) |
 | `EDIT_MODE` | `voting` | `voting` or `filtering` (Algorithm 1) |
 | `SESSION_DB` | `sessions.db` | SQLite file with the conversation history, in plain text; must be on a local disk. Sessions unused for 30 days are deleted at start-up |
 | `MT_DEVICE` | `cpu` | Device of the translation model |
@@ -79,6 +81,25 @@ With Docker:
 docker build -t english-tutor .
 docker run -p 7860:7860 english-tutor
 ```
+
+### Whole-sentence tutoring (`DIALOGUE_MODE=bilingual`)
+
+This mode is not the system of the paper; `paper` mode and the experiments do not use it.
+
+1. `tooday, tôi ate bữa sáng` -> `tooday, I ate breakfast`: the whole message is
+   translated and the learner's own English forms are put back. A translation that loses a content
+   word, a person or a negation is refused; if all are, only the Vietnamese pieces are translated.
+2. Clear errors are repaired before the beam search: non-words, subject-verb agreement with a
+   pronoun, and tense against a time expression (`yesterday`, `tomorrow`, or Vietnamese `đã`).
+   Candidates that still contain one lose 0.5 in score. Edits that add or
+   drop a content word or a negation are discarded. The vote is otherwise Algorithm 1.
+3. If both tenses are correct (`today, I ate / I eat`), the learner's form stays and a note
+   explains the difference.
+4. FLAN-T5 answers the corrected sentence, after the correction instead of in parallel. A reply
+   that names a noun nobody mentioned is replaced by the next beam or by a neutral question.
+
+On the 500 BEA-2019 development sentences, step 2 changes ERRANT F0.5 from 43.88 to 45.61.
+The rules were adjusted on these same sentences.
 
 ## Reproducing the paper experiments
 
@@ -128,7 +149,9 @@ Standalone JFLEG evaluation, which only needs the clone above:
 
 - In `paper` mode FLAN-T5 reads Vietnamese poorly (many characters are out of vocabulary), so
   replies rely mostly on the English part and can be short or off-topic.
-- GEC only sees the extracted English words. Inserted articles and first-letter case changes
+- In `paper` mode GEC only sees the extracted English words. Inserted articles and first-letter case changes
   are discarded where Vietnamese was cut out, which also discards the few that were right
   (`đến london` is not capitalised).
+- In `bilingual` mode the translation model is small: on 30 new hand-written code-mixed sentences
+  24 outputs matched a reference. The wrong ones can still change the meaning; the grammar card shows the English draft, and marks edits that only fix our translation.
 - Sentences whose output exceeds 128 tokens are left unchanged, with a warning.

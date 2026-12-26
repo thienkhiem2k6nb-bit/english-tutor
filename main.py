@@ -29,13 +29,18 @@ def choose_device() -> None:
 def show(result: dict) -> None:
     print(f"\n  Phần tiếng Anh : {result['u_en'] or '(không có)'}")
     gec = result["gec"]
+    if result.get("draft"):
+        print(f"  Bản nháp cả câu: {result['draft']}")
     if result.get("full_corrected"):
         print(f"  Câu hoàn chỉnh : {result['full_corrected']}")
     if gec:
         print(f"  Đã sửa         : {gec['corrected']}")
         for e in gec["edits"]:
-            print(f"      {e['original'] or '∅'} → {e['correction'] or '∅'}")
+            mark = "  (phần dịch, không phải lỗi của bạn)" if e.get("origin") == "translation" else ""
+            print(f"      {e['original'] or '∅'} → {e['correction'] or '∅'}{mark}")
             print(f"        💡 {e['explanation']}")
+        for note in gec.get("notes", []):
+            print(f"      📌 {note}")
     print(f"  Tutor          : {result['reply']}")
     print(f"  Thời gian      : {result['timing_ms']['total']} ms\n")
 
@@ -60,6 +65,8 @@ async def chat() -> None:
 
 
 def main() -> None:
+    # Vào câu song ngữ, ra câu tiếng Anh. Đặt DIALOGUE_MODE=paper để chạy đúng như bài báo.
+    os.environ.setdefault("DIALOGUE_MODE", "bilingual")
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     choose_device()
     if "--web" in sys.argv:

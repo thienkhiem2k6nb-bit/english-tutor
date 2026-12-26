@@ -113,6 +113,8 @@ def explain(etype: str, original: str, correction: str) -> str:
     """Vietnamese reason for one edit; always returns a non-empty string."""
     op, _, category = etype.partition(":")
     op = op if op in _GENERIC else "R"
+    if category == "SPELL" and "will " in correction:       # ERRANT's guess for a tense repair
+        category = "VERB:TENSE"
     if original and correction and original.lower() == correction.lower():
         return f"Viết hoa/viết thường: '{original}' nên viết là '{correction}'."
     if {original.lower(), correction.lower()} == {"a", "an"}:

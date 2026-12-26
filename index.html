@@ -44,6 +44,7 @@
   meter { width:70px; margin-left:auto; }
   .final { background:var(--okbg); border-radius:10px; padding:8px 12px; margin-bottom:10px; }
   .final-label { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ok); }
+  .note { font-size:13px; margin-top:8px; }
   .why { flex-basis:100%; font-size:13px; color:var(--muted); }
   details { margin-top:8px; font-size:13px; color:var(--muted); }
   .tok { display:inline-block; margin:2px; padding:0 6px; border-radius:6px;
@@ -95,7 +96,8 @@ function feedbackCard(data) {
   card.appendChild(el("h2", "", "Grammar Feedback"));
   if (data.full_corrected) {
     const box = el("div", "final");
-    box.appendChild(el("div", "final-label", "Câu hoàn chỉnh"));
+    box.appendChild(el("div", "final-label",
+      data.draft === null ? "Câu hoàn chỉnh" : "Câu tiếng Anh hoàn chỉnh"));
     box.appendChild(el("div", "sentence", data.full_corrected));
     card.appendChild(box);
   }
@@ -126,6 +128,7 @@ function feedbackCard(data) {
       for (const e of gec.edits) {
         const li = el("li");
         li.appendChild(el("span", "tag", e.type));
+        if (e.origin === "translation") li.appendChild(el("span", "tag", "phần dịch, không phải lỗi của bạn"));
         li.appendChild(el("del", "", e.original || "∅"));
         li.append("→");
         li.appendChild(el("ins", "", e.correction || "∅"));
@@ -137,6 +140,7 @@ function feedbackCard(data) {
       }
       card.appendChild(list);
     }
+    for (const note of gec.notes || []) card.appendChild(el("div", "note", "📌 " + note));
   }
   const details = el("details");
   details.appendChild(el("summary", "",
@@ -150,10 +154,13 @@ function feedbackCard(data) {
   }
   details.append(el("div", "", "Stage 1 – p(EN) từng từ:"), toks,
                  el("div", "", `U_EN: ${data.u_en || "∅"}`),
+                 el("div", "", `Bản nháp cả câu: ${data.draft ?? "∅"}`),
+                 el("div", "", `Sau khi sửa lỗi rõ ràng (đầu vào CoEdIT): ${gec?.source ?? "∅"}`),
                  el("div", "", `Chat input (${data.dialogue_mode}): ${data.chat_input}`),
                  el("div", "", `Context C: ${data.context || "∅"}`));
   for (const c of (gec ? gec.candidates : []))
-    details.appendChild(el("div", "", `w=${c.weight.toFixed(2)} · ${c.text}`));
+    details.appendChild(el("div", "", `w=${c.weight.toFixed(2)} · ${c.text}`
+      + (c.issues?.length ? ` · còn lỗi: ${c.issues.join(", ")}` : "")));
   card.appendChild(details);
   return card;
 }

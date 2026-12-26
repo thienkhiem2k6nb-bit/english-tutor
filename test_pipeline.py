@@ -112,6 +112,13 @@ class FakeGec:
         return {"input": text, "corrected": text, "edits": [], "segments": [], "candidates": []}
 
 
+    def correct_sentence(self, text, learner, vi_past=False):
+        return {**self.correct(text), "corrected": text.replace("tooday", "Today"), "notes": []}
+
+    def parse(self, text):
+        return text
+
+
 class FakeChat:
     def __init__(self):
         self.seen = []
@@ -119,6 +126,10 @@ class FakeChat:
     def reply(self, context, utterance):
         self.seen.append((context, utterance))
         return "ok"
+
+
+    def grounded_reply(self, context, utterance, parse):
+        return self.reply(context, utterance)
 
 
 def make_app(db, chat, mode="paper", translator=None):
@@ -174,6 +185,19 @@ def test_bilingual_mode_feeds_and_stores_english(tmp_path):
         second = post(client, "Why?")
     assert chat.seen[0] == ("", "I am very tired today.")
     assert chat.seen[1][1] == "Why?" and "tired" in second["context"] and "mệt" not in second["context"]
+
+
+def test_bilingual_chat_answers_the_corrected_whole_sentence(tmp_path):
+    class FakeTranslator:
+        def translate(self, texts):
+            return [{"bữa sáng": "Breakfast."}[t] for t in texts]
+
+    chat = FakeChat()
+    with TestClient(make_app(tmp_path / "s.db", chat, "bilingual", FakeTranslator())) as client:
+        turn = post(client, "tooday, tôi ate bữa sáng")
+    assert turn["draft"] == "tooday, I ate breakfast"
+    assert turn["full_corrected"] == turn["chat_input"] == "Today, I ate breakfast"
+    assert chat.seen == [("", "Today, I ate breakfast")]
 
 
 def test_default_mode_and_validation(monkeypatch):

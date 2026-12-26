@@ -1,38 +1,49 @@
-from bilingual import from_phrases, to_english
+import pytest
+
+from bilingual import from_phrases, full_draft
 from pipeline import build_lid
 
 LID = build_lid()
 
 
-def convert(text, table):
+def draft(text, table=None):
     asked = []
 
     def translate(texts):
         asked.extend(texts)
         return [table[t] for t in texts]
-    return to_english(LID(text), translate), asked
+    out, spans = full_draft(LID(text), translate)
+    return out, [out[s:e] for s, e in spans], asked
 
 
 def test_english_is_not_translated():
-    assert convert("I like football", {}) == ("I like football", [])
+    assert draft("I like football") == ("I like football", ["I like football"], [])
 
 
-def test_good_whole_translation_is_used():
+def test_vietnamese_only_is_translated_whole():
     vi = "Hôm nay tôi rất mệt"
-    assert convert(vi, {vi: "I'm very tired today."})[0] == "I'm very tired today."
+    assert draft(vi, {vi: "I'm very tired today."}) == ("I'm very tired today.", [], [vi])
 
 
-def test_lost_english_words_fall_back_to_segments():
-    vi = "Tôi muốn book một flight ticket to London"
-    out, _ = convert(vi, {vi: "I'd like to start a book on a light leaf to London."})
-    assert out == "I want to book a flight ticket to London"
-
-
-def test_unknown_segment_goes_to_the_translator():
-    vi = "I like it, nhưng mà đắt quá"
-    out, asked = convert(vi, {vi: "nonsense", "nhưng mà đắt quá": "But it's too expensive."})
-    assert out == "I like it, but it's too expensive"
-    assert asked == [vi, "nhưng mà đắt quá"]
+@pytest.mark.parametrize("text,table,expected,mine", [
+    ("tooday, tôi ate bữa sáng", {"bữa sáng": "Breakfast."}, "tooday, I ate breakfast",
+     ["tooday,", "ate"]),
+    ("Tôi muốn book một flight ticket to London", {}, "I want to book a flight ticket to London",
+     ["book", "flight ticket to London"]),
+    ("I like it, nhưng mà đắt quá", {"đắt quá": "It's too expensive."},
+     "I like it, but it's too expensive", ["I like it"]),
+    ("Bạn có thể help me với bài tập này không?", {"bài tập này": "This exercise."},
+     "can you help me with this exercise?", ["help me"]),
+    ("Bố tôi work in a bank ở Hà Nội", {"Bố tôi": "My father", "Hà Nội": "Hanoi."},
+     "My father work in a bank in Hanoi", ["work in a bank"]),
+    ("I lost umbrella của tôi", {}, "I lost my umbrella", ["I lost", "umbrella"]),
+    ("Bạn có like football không", {}, "do you like football?", ["like football"]),
+    ("Mẹ tôi cook very good, đặc biệt là phở", {"Mẹ tôi": "My mother"},
+     "My mother cook very good, especially pho", ["cook very good"]),
+])
+def test_learner_words_stay_as_typed(text, table, expected, mine):
+    out, spans, _ = draft(text, table)
+    assert out == expected and spans == mine
 
 
 def test_phrases():

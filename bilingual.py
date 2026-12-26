@@ -1,19 +1,20 @@
-"""Code-mixed VI-EN utterance -> English, used before FLAN-T5 in DIALOGUE_MODE=bilingual.
+"""Code-mixed VI-EN utterance -> one English sentence (DIALOGUE_MODE=bilingual).
 
-1. No Vietnamese: unchanged.
-2. Translate the whole utterance. Good for mostly Vietnamese text, but the translator
-   can misread the English words ("book ... flight" -> "a book on a light leaf").
-3. If an English word got lost, keep the English runs as typed and convert only the
-   Vietnamese segments: phrase table first (the translator is poor on fragments such
-   as "tôi muốn"), translator for the rest.
+The learner's English words are kept exactly as typed, in place, so that the corrector can
+still see the mistakes in them. The whole utterance is translated, because fragments lose their
+meaning ("đắt" alone -> "high"); a translation that drops or changes something the learner
+said ("book ... flight" -> "a book on a light leaf") is refused, see ``meaning.py``. If all
+are refused, only the Vietnamese between the English words is translated. Common fragments come from a phrase table, because the translator
+is poor on pieces such as "tôi muốn"; the translator does the rest.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Callable, List, Optional
+from typing import Callable, List, Mapping, Optional, Sequence, Tuple
 
-from lid_module import EN, VI, LIDResult
+from lid_module import VI, LIDResult
+from meaning import faithful, restore, words
 
 # Short fragments around English words; longest match wins.
 PHRASES = {
@@ -31,19 +32,55 @@ PHRASES = {
     "ở": "in", "đến": "to", "cho": "for", "của tôi": "of mine", "của mình": "of mine",
     "của bạn": "of yours", "này": "this", "rất": "very", "đi": "go to", "không": "not",
     "hôm nay": "today", "hôm qua": "yesterday", "ngày mai": "tomorrow", "tối nay": "tonight",
+    "tôi rất thích": "I really like", "mình rất thích": "I really like", "rất thích": "really like",
+    "đặc biệt là": "especially", "có thể": "can", "tôi có thể": "I can", "mình có thể": "I can",
+    "bạn có thể": "you can", "phở": "pho", "bánh mì": "banh mi", "bún chả": "bun cha", "áo dài": "ao dai", "tết": "Tet",
     "đây là": "this is", "đây là một": "this is a", "trước khi": "before", "sau khi": "after",
 }
+PHRASES |= {
+    "cô ấy": "she", "chị ấy": "she", "bà ấy": "she", "anh ấy": "he", "ông ấy": "he", "họ": "they",
+    "chúng nó": "they", "nó": "it", "chúng mình": "we",
+    "bạn tôi": "my friend", "bạn mình": "my friend", "bạn của tôi": "my friend",
+    "khi": "when", "nếu": "if", "nên": "so", "tại sao": "why", "rằng": "that", "từ": "from",
+    "của": "of", "trong": "in", "trên": "on", "lúc": "at", "vào": "on", "về": "about",
+    "phải": "to have to", "để": "to", "cũng": "also", "vẫn": "still", "thường": "usually",
+    "luôn": "always", "được": "for", "có rất nhiều": "there are a lot of", "có nhiều": "there are many",
+    "rất nhiều": "a lot of", "nhiều": "many", "quá nhiều": "too much", "công việc": "work",
+    "tuần trước": "last week", "tuần sau": "next week", "tháng trước": "last month",
+    "tháng sau": "next month", "năm ngoái": "last year", "năm sau": "next year",
+    "tối qua": "last night", "sáng nay": "this morning", "chiều nay": "this afternoon",
+    "bây giờ": "now", "mỗi ngày": "every day", "hàng ngày": "every day", "suốt ngày": "all day",
+    "tốt hơn": "better than", "không khỏe": "not well",
+}
+# Function words that may be split off a longer segment; only the rest is machine translated
+# ("ở Hà Nội" -> "in" + "Hanoi"). Left out: words that change the meaning of what follows, and
+# subjects, which the translator needs to build a clause ("tôi buồn ngủ" -> "I'm sleepy").
+_PEEL = {p for p in PHRASES if p not in {
+    "có thể", "không", "đi", "phải", "của", "được", "có rất nhiều", "từ", "về", "nên", "cho", "này",
+    "rất", "vào", "nó", "em", "mình", "những", "các", "công việc", "vẫn", "tôi có", "mình có",
+    "tôi không", "mình không", "tôi đang", "mình đang", "tôi là", "mình là", "tôi rất", "bạn có",
+    "tôi thích", "mình thích", "tôi đã", "nếu", "tôi", "bạn", "chúng tôi", "chúng ta", "chúng mình",
+    "cô ấy", "chị ấy", "bà ấy", "anh ấy", "ông ấy", "họ", "chúng nó"}}
+# "umbrella của tôi" -> "my umbrella"
+_POSSESSIVE = {"tôi": "my", "mình": "my", "em": "my", "bạn": "your", "anh ấy": "his", "cô ấy": "her",
+               "chúng tôi": "our", "chúng ta": "our", "họ": "their"}
+_OWNED = re.compile(rf"^của ({'|'.join(sorted(_POSSESSIVE, key=len, reverse=True))})(?!\w)", re.I)
+
+# "Bạn có thể ... không?" is a question; its fragments do not show that on their own.
+QUESTIONS = {"bạn có thể": "can you", "tôi có thể": "can I", "mình có thể": "can I",
+             "bạn có": "do you", "bạn có thích": "do you like", "bạn có muốn": "do you want to"}
+_QUESTION = re.compile(r"^(?:bạn|tôi|mình) có\b.*(\s+không)\s*\?*$", re.I)
 _MAX_PHRASE = max(len(p.split()) for p in PHRASES)
-_WORDS = re.compile(r"[^\W\d_]+")
 
 
-def from_phrases(segment: str) -> Optional[str]:
+def from_phrases(segment: str, extra: Mapping[str, str] = {}) -> Optional[str]:
     """Greedy longest match; None unless every word of the segment is covered."""
     words = segment.lower().split()
     out, i = [], 0
     while i < len(words):
         for n in range(min(_MAX_PHRASE, len(words) - i), 0, -1):
-            hit = PHRASES.get(" ".join(words[i:i + n]))
+            phrase = " ".join(words[i:i + n])
+            hit = extra.get(phrase) or PHRASES.get(phrase)
             if hit:
                 out.append(hit)
                 i += n
@@ -53,39 +90,106 @@ def from_phrases(segment: str) -> Optional[str]:
     return " ".join(out)
 
 
-def keeps_english(lid: LIDResult, translation: str) -> bool:
-    """Every longer English word is still there (first four letters, so that
-    play -> playing counts as kept)."""
-    stems = {w.lower()[:4] for w in _WORDS.findall(translation)}
-    return all(w.lower()[:4] in stems
-               for t in lid.tokens if t.lang == EN for w in _WORDS.findall(t.token) if len(w) >= 4)
+def whole_draft(lid: LIDResult, translations: Sequence[str]) -> Optional[Tuple[str, List[Tuple[int, int]]]]:
+    """The first whole-sentence translation that keeps the learner's meaning, with the learner's
+    own word forms put back; None when there is none."""
+    for text in translations:
+        text = text.strip()
+        if faithful(lid.normalized, lid.isolated_en, text):
+            return restore(lid.isolated_en, text)
+    return None
 
 
-def to_english(lid: LIDResult, translate: Callable[[List[str]], List[str]]) -> str:
-    """``translate`` maps Vietnamese strings to English strings."""
+def pick_supported(candidates: Sequence[str], translations: Sequence[str]) -> str:
+    """The fragment translation best supported by the translations of the whole sentence.
+    A fragment alone is easily misread: "bác sĩ" -> "I'm sorry, doctor"."""
+    known = {w.lower() for t in translations for w in words(t)}
+    options = [p.strip(" .-") for c in candidates for p in (c, *c.split(","))]
+    options = [o for o in options if words(o)] or [candidates[0]]
+
+    def support(o):
+        ws = [w.lower() for w in words(o)]
+        return sum(w in known for w in ws) / len(ws)
+    return max(options, key=support)                    # the earliest one on a tie
+
+
+def _translate_segment(core: str, translate, extra: Mapping[str, str]) -> str:
+    """Phrase table for the whole segment, else for function words at its start, with the
+    translator for what remains."""
+    whole = from_phrases(core, extra)
+    if whole is not None:
+        return whole
+    words, head = core.split(), []
+    while words:
+        n = next((n for n in range(min(_MAX_PHRASE, len(words) - 1), 0, -1)
+                  if " ".join(words[:n]).lower() in _PEEL), 0)
+        if not n:
+            break
+        head.append(from_phrases(" ".join(words[:n]), extra))
+        words = words[n:]
+    rest = " ".join(words)
+    new = from_phrases(rest, extra) or translate([rest])[0].strip().rstrip(".")
+    if head and new[:1].isupper() and not words[0][0].isupper() and not re.match(r"I\b", new):
+        new = new[0].lower() + new[1:]
+    if head and head[-1] == "a":
+        new = re.sub(r"^(?:a|an|the|it's an?) ", "", new, flags=re.I)
+    return " ".join([*head, new])
+
+
+def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
+               nbest: Optional[Callable[[str], List[str]]] = None) -> Tuple[str, List[Tuple[int, int]]]:
+    """The whole utterance in English, plus the char spans typed by the learner.
+
+    "tooday, tôi ate bữa sáng" -> "tooday, I ate breakfast", spans of "tooday," and "ate".
+    ``translate`` maps Vietnamese strings to English strings; ``nbest`` gives several
+    translations of one string. With ``nbest`` the whole utterance is translated first, and
+    piece by piece only when no translation keeps the learner's meaning."""
     text = lid.normalized
     if not any(t.lang == VI for t in lid.tokens):
-        return text
-    whole = translate([text])[0].strip()
-    if whole and keeps_english(lid, whole):
-        return whole
+        return text, [(0, len(text))]
+    if not lid.en_runs:                                 # Vietnamese only
+        return translate([text])[0].strip(), []
 
-    # Alternate English runs (verbatim) with the text between them.
-    pieces, pos = [], 0
-    for start, end in [*lid.en_runs, (len(text), len(text))]:
-        pieces += [("vi", text[pos:start]), ("en", text[start:end])]
-        pos = end
-    out = ""
-    for lang, piece in pieces:
+    if nbest is not None:
+        translations = nbest(text)
+        draft = whole_draft(lid, translations)
+        if draft:
+            return draft
+        translate = lambda texts: [pick_supported(nbest(t), translations) for t in texts]
+
+    question = _QUESTION.match(text)
+    end_text = question.start(1) if question else len(text)          # without "không?"
+    extra = QUESTIONS if question else {}
+    out, spans, pos = "", [], 0
+    for start, end in [*lid.en_runs, (end_text, end_text)]:
+        piece = text[pos:start]
+        owned = _OWNED.match(piece.strip())
+        if owned and spans and spans[-1][1] == len(out.rstrip()):
+            # The possessive goes in front of the learner's noun, the last word of the run.
+            a, b = spans.pop()
+            noun = a + out[a:b].rfind(" ") + 1
+            mine = _POSSESSIVE[owned.group(1).lower()] + " "
+            if noun > a:
+                spans.append((a, noun - 1))
+            out = out[:noun] + mine + out[noun:]
+            spans.append((noun + len(mine), b + len(mine)))
+            piece = " " + piece.strip()[owned.end():].lstrip() + (" " if piece[-1:].isspace() else "")
         core = piece.strip(" ,;:.!?…")
-        if lang == "vi" and core:
+        if core:
             lead, tail = piece.split(core, 1)
-            new = from_phrases(core)
-            if new is None:
-                new = translate([core])[0].strip().rstrip(".")
-                if out.strip() and new[:1].isupper() and not re.match(r"I\b", new) \
-                        and (out + lead).rstrip()[-1:] not in ".!?…":
-                    new = new[0].lower() + new[1:]
+            new = _translate_segment(core, translate, extra)
+            if new[:1].isupper() and not re.match(r"I\b", new) and not core[0].isupper():
+                new = new[0].lower() + new[1:]
             piece = lead + new + tail
-        out += piece
-    return " ".join(out.split())
+        out = _join(out, piece)
+        if end > start:
+            out = _join(out, " " if text[start - 1:start].isspace() else "")
+            spans.append((len(out), len(out) + end - start))
+            out += text[start:end]
+        pos = end
+    return out.rstrip() + ("?" if question else ""), spans
+
+
+def _join(left: str, right: str) -> str:
+    """Concatenate without doubling the space, so that earlier offsets stay valid."""
+    return left + (right.lstrip() if not left or left[-1].isspace() else right)

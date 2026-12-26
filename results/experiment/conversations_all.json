@@ -1,0 +1,722 @@
+{
+  "selection": "first 2 successes and first 2 failures, in list order",
+  "success": "Y_GEC equals the reference up to case and punctuation; references are hand-written by the authors of this script, not from a corpus",
+  "picked": [
+    2,
+    3,
+    1,
+    5
+  ],
+  "conversations": [
+    {
+      "conversation": 1,
+      "outcome": "failure",
+      "history": [
+        "Hi, I am planning a trip with my family next month."
+      ],
+      "Raw Input (U)": "Tôi muốn book một flight ticket to London",
+      "LID Output (U_EN)": "book flight ticket to London",
+      "CoEdIT Top-1": "Book a flight ticket to London",
+      "N-best Edit Voting (Y_GEC)": "Book a flight ticket to London",
+      "Reference": "book flight ticket to London",
+      "FLAN-T5 Reply (Y_Chat)": "Sure, what dates would you like to travel?",
+      "context_C": "Person: Hi, I am planning a trip with my family next month. You: Sure, where would you like to go?",
+      "context_words": 20,
+      "candidates": [
+        {
+          "text": "Book a flight ticket to London",
+          "score": -0.0208,
+          "weight": 0.9172
+        },
+        {
+          "text": "Book a flight ticket to London.",
+          "score": -0.3313,
+          "weight": 0.0411
+        },
+        {
+          "text": "book a flight ticket to London",
+          "score": -0.3352,
+          "weight": 0.0395
+        },
+        {
+          "text": "I book a flight ticket to London",
+          "score": -0.6259,
+          "weight": 0.0022
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "book",
+          "correction": "Book",
+          "score": 0.9583,
+          "type": "R:ORTH",
+          "start": 0,
+          "end": 1,
+          "beam_rank": 1,
+          "explanation": "Viết hoa/viết thường: 'book' nên viết là 'Book'."
+        },
+        {
+          "original": "",
+          "correction": "a",
+          "score": 1.0,
+          "type": "M:DET",
+          "start": 1,
+          "end": 1,
+          "beam_rank": 1,
+          "explanation": "Thiếu mạo từ: danh từ đếm được số ít thường cần a/an/the đứng trước."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "book flight ticket to London",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 2,
+      "outcome": "success",
+      "history": [
+        "Hello, I watched a movie with my sister last night."
+      ],
+      "Raw Input (U)": "Tôi nghĩ she don't like this movie",
+      "LID Output (U_EN)": "she don't like this movie",
+      "CoEdIT Top-1": "She doesn't like this movie.",
+      "N-best Edit Voting (Y_GEC)": "She doesn't like this movie.",
+      "Reference": "she doesn't like this movie",
+      "FLAN-T5 Reply (Y_Chat)": "What did you do with your sister last night?",
+      "context_C": "Person: Hello, I watched a movie with my sister last night. You: What did you do last night?",
+      "context_words": 18,
+      "candidates": [
+        {
+          "text": "She doesn't like this movie.",
+          "score": -0.1606,
+          "weight": 0.73
+        },
+        {
+          "text": "She doesn't like this movie",
+          "score": -0.2926,
+          "weight": 0.195
+        },
+        {
+          "text": "She doesn't like this movie either.",
+          "score": -0.4375,
+          "weight": 0.0458
+        },
+        {
+          "text": "She doesn't like this movie either",
+          "score": -0.4824,
+          "weight": 0.0292
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "she",
+          "correction": "She",
+          "score": 1.0,
+          "type": "R:ORTH",
+          "start": 0,
+          "end": 1,
+          "beam_rank": 1,
+          "explanation": "Viết hoa/viết thường: 'she' nên viết là 'She'."
+        },
+        {
+          "original": "do",
+          "correction": "does",
+          "score": 1.0,
+          "type": "R:VERB:SVA",
+          "start": 1,
+          "end": 2,
+          "beam_rank": 1,
+          "explanation": "Động từ phải hòa hợp với chủ ngữ: chủ ngữ số ít (he, she, it) thì động từ thêm -s/-es, còn I, you, we, they thì không."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 0.73,
+          "type": "M:PUNCT",
+          "start": 6,
+          "end": 6,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "she doesn't like this movie.",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 3,
+      "outcome": "success",
+      "history": [
+        "I like reading books about history."
+      ],
+      "Raw Input (U)": "Hôm qua I buyed two book ở hiệu sách",
+      "LID Output (U_EN)": "I buyed two book",
+      "CoEdIT Top-1": "I bought two books.",
+      "N-best Edit Voting (Y_GEC)": "I bought two books.",
+      "Reference": "I bought two books",
+      "FLAN-T5 Reply (Y_Chat)": "How many books did you buy?",
+      "context_C": "Person: I like reading books about history. You: What kind of books do you like to read?",
+      "context_words": 17,
+      "candidates": [
+        {
+          "text": "I bought two books.",
+          "score": -0.1638,
+          "weight": 0.6817
+        },
+        {
+          "text": "I bought two books",
+          "score": -0.2896,
+          "weight": 0.1939
+        },
+        {
+          "text": "I buyed two books",
+          "score": -0.3378,
+          "weight": 0.1197
+        },
+        {
+          "text": "I buy bought two books.",
+          "score": -0.6621,
+          "weight": 0.0047
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "buyed",
+          "correction": "bought",
+          "score": 0.8756,
+          "type": "R:VERB:INFL",
+          "start": 1,
+          "end": 2,
+          "beam_rank": 1,
+          "explanation": "Chia sai động từ bất quy tắc: dạng đúng là 'bought'."
+        },
+        {
+          "original": "book",
+          "correction": "books",
+          "score": 1.0,
+          "type": "R:NOUN:NUM",
+          "start": 3,
+          "end": 4,
+          "beam_rank": 1,
+          "explanation": "Sai số ít/số nhiều của danh từ: 'book' nên là 'books'."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 0.6864,
+          "type": "M:PUNCT",
+          "start": 4,
+          "end": 4,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "I bought two books.",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 4,
+      "outcome": "success",
+      "history": [
+        "The weather is so hot this week."
+      ],
+      "Raw Input (U)": "Cuối tuần này we is going to the beach với gia đình",
+      "LID Output (U_EN)": "we is going to the beach",
+      "CoEdIT Top-1": "We are going to the beach.",
+      "N-best Edit Voting (Y_GEC)": "We are going to the beach.",
+      "Reference": "we are going to the beach",
+      "FLAN-T5 Reply (Y_Chat)": "It's a good idea.",
+      "context_C": "Person: The weather is so hot this week. You: It's been like this for a long time.",
+      "context_words": 17,
+      "candidates": [
+        {
+          "text": "We are going to the beach.",
+          "score": -0.0806,
+          "weight": 0.8238
+        },
+        {
+          "text": "We are going to the beach",
+          "score": -0.2677,
+          "weight": 0.1268
+        },
+        {
+          "text": "We are is going to the beach.",
+          "score": -0.4179,
+          "weight": 0.0282
+        },
+        {
+          "text": "We are going to go to the beach",
+          "score": -0.4468,
+          "weight": 0.0211
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "we",
+          "correction": "We",
+          "score": 1.0,
+          "type": "R:ORTH",
+          "start": 0,
+          "end": 1,
+          "beam_rank": 1,
+          "explanation": "Viết hoa/viết thường: 'we' nên viết là 'We'."
+        },
+        {
+          "original": "is",
+          "correction": "are",
+          "score": 0.9718,
+          "type": "R:VERB:SVA",
+          "start": 1,
+          "end": 2,
+          "beam_rank": 1,
+          "explanation": "Động từ phải hòa hợp với chủ ngữ: chủ ngữ số ít (he, she, it) thì động từ thêm -s/-es, còn I, you, we, they thì không."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 0.852,
+          "type": "M:PUNCT",
+          "start": 6,
+          "end": 6,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "we are going to the beach.",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 5,
+      "outcome": "failure",
+      "history": [
+        "I am a student and I need a part-time job."
+      ],
+      "Raw Input (U)": "Bạn có thể giúp tôi chuẩn bị cho job interview ngày mai không?",
+      "LID Output (U_EN)": "job interview",
+      "CoEdIT Top-1": "A job interview",
+      "N-best Edit Voting (Y_GEC)": "A job interview",
+      "Reference": "job interview",
+      "FLAN-T5 Reply (Y_Chat)": "I didn't quite get that. Could you tell me more in English?",
+      "context_C": "Person: I am a student and I need a part-time job. You: What kind of part-time job are you looking for?",
+      "context_words": 21,
+      "candidates": [
+        {
+          "text": "A job interview",
+          "score": -0.243,
+          "weight": 0.7823
+        },
+        {
+          "text": "Job interview",
+          "score": -0.3712,
+          "weight": 0.217
+        },
+        {
+          "text": "Job Interview",
+          "score": -0.9466,
+          "weight": 0.0007
+        },
+        {
+          "text": "Job interview:",
+          "score": -1.3904,
+          "weight": 0.0
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "",
+          "correction": "A",
+          "score": 0.7823,
+          "type": "M:DET",
+          "start": 0,
+          "end": 0,
+          "beam_rank": 1,
+          "explanation": "Thiếu mạo từ: danh từ đếm được số ít thường cần a/an/the đứng trước."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "job interview",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 6,
+      "outcome": "success",
+      "history": [
+        "My best friend is in the same class with me."
+      ],
+      "Raw Input (U)": "He is very good in math nên mình hay hỏi bài",
+      "LID Output (U_EN)": "He is very good in math",
+      "CoEdIT Top-1": "He is very good at math.",
+      "N-best Edit Voting (Y_GEC)": "He is very good at math.",
+      "Reference": "He is very good at math",
+      "FLAN-T5 Reply (Y_Chat)": "What does he do for a living?",
+      "context_C": "Person: My best friend is in the same class with me. You: What class are you in?",
+      "context_words": 17,
+      "candidates": [
+        {
+          "text": "He is very good at math.",
+          "score": -0.0214,
+          "weight": 0.9437
+        },
+        {
+          "text": "He is very good at math",
+          "score": -0.3201,
+          "weight": 0.0476
+        },
+        {
+          "text": "He is very good at mathematics.",
+          "score": -0.557,
+          "weight": 0.0045
+        },
+        {
+          "text": "He is very good at math,",
+          "score": -0.5626,
+          "weight": 0.0042
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "in",
+          "correction": "at",
+          "score": 1.0,
+          "type": "R:PREP",
+          "start": 4,
+          "end": 5,
+          "beam_rank": 1,
+          "explanation": "Dùng sai giới từ: 'in' nên đổi thành 'at'. Giới từ đi theo từng cụm từ cố định."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 0.9482,
+          "type": "M:PUNCT",
+          "start": 6,
+          "end": 6,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "He is very good at math.",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 7,
+      "outcome": "success",
+      "history": [
+        "I am learning English at school."
+      ],
+      "Raw Input (U)": "Theo tôi, my teacher explain the lesson very clear",
+      "LID Output (U_EN)": "my teacher explain the lesson very clear",
+      "CoEdIT Top-1": "My teacher explains the lesson very clearly.",
+      "N-best Edit Voting (Y_GEC)": "My teacher explains the lesson very clearly.",
+      "Reference": "my teacher explains the lesson very clearly",
+      "FLAN-T5 Reply (Y_Chat)": "What do you think of your teacher?",
+      "context_C": "Person: I am learning English at school. You: What subject are you learning?",
+      "context_words": 13,
+      "candidates": [
+        {
+          "text": "My teacher explains the lesson very clearly.",
+          "score": -0.0975,
+          "weight": 0.5342
+        },
+        {
+          "text": "My teacher explained the lesson very clearly.",
+          "score": -0.1711,
+          "weight": 0.2561
+        },
+        {
+          "text": "My teacher explains the lesson very clear.",
+          "score": -0.2485,
+          "weight": 0.1181
+        },
+        {
+          "text": "My teacher explain the lesson very clearly.",
+          "score": -0.2738,
+          "weight": 0.0917
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "my",
+          "correction": "My",
+          "score": 1.0,
+          "type": "R:ORTH",
+          "start": 0,
+          "end": 1,
+          "beam_rank": 1,
+          "explanation": "Viết hoa/viết thường: 'my' nên viết là 'My'."
+        },
+        {
+          "original": "explain",
+          "correction": "explains",
+          "score": 0.6523,
+          "type": "R:VERB:SVA",
+          "start": 2,
+          "end": 3,
+          "beam_rank": 1,
+          "explanation": "Động từ phải hòa hợp với chủ ngữ: chủ ngữ số ít (he, she, it) thì động từ thêm -s/-es, còn I, you, we, they thì không."
+        },
+        {
+          "original": "clear",
+          "correction": "clearly",
+          "score": 0.8819,
+          "type": "R:MORPH",
+          "start": 6,
+          "end": 7,
+          "beam_rank": 1,
+          "explanation": "Sai dạng từ (từ loại): 'clear' nên đổi thành 'clearly' để hợp với vị trí trong câu (danh từ, tính từ hay trạng từ)."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 1.0,
+          "type": "M:PUNCT",
+          "start": 7,
+          "end": 7,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "my teacher explains the lesson very clearly.",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 8,
+      "outcome": "failure",
+      "history": [
+        "I have a lot of free time on Sunday."
+      ],
+      "Raw Input (U)": "Mình thích play football với friend của mình every weekends",
+      "LID Output (U_EN)": "play football friend every weekends",
+      "CoEdIT Top-1": "I play football with a friend every weekend.",
+      "N-best Edit Voting (Y_GEC)": "I play football with a friend every weekend.",
+      "Reference": "play football friend every weekend",
+      "FLAN-T5 Reply (Y_Chat)": "What do you like to do on Sundays?",
+      "context_C": "Person: I have a lot of free time on Sunday. You: What are you going to do on Sunday?",
+      "context_words": 19,
+      "candidates": [
+        {
+          "text": "I play football with a friend every weekend.",
+          "score": -0.0896,
+          "weight": 0.5391
+        },
+        {
+          "text": "I play football with my friend every weekend.",
+          "score": -0.1537,
+          "weight": 0.284
+        },
+        {
+          "text": "Play football with a friend every weekend.",
+          "score": -0.2416,
+          "weight": 0.1179
+        },
+        {
+          "text": "Play football with my friend every weekend.",
+          "score": -0.3108,
+          "weight": 0.059
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "",
+          "correction": "I",
+          "score": 0.8231,
+          "type": "M:PRON",
+          "start": 0,
+          "end": 0,
+          "beam_rank": 1,
+          "explanation": "Thiếu đại từ: câu tiếng Anh luôn cần chủ ngữ (I, you, he, she, it, we, they)."
+        },
+        {
+          "original": "",
+          "correction": "with a",
+          "score": 0.657,
+          "type": "M:PREP",
+          "start": 2,
+          "end": 2,
+          "beam_rank": 1,
+          "explanation": "Thiếu giới từ (ví dụ go to school, arrive at, depend on)."
+        },
+        {
+          "original": "weekends",
+          "correction": "weekend",
+          "score": 1.0,
+          "type": "R:NOUN:NUM",
+          "start": 4,
+          "end": 5,
+          "beam_rank": 1,
+          "explanation": "Sai số ít/số nhiều của danh từ: 'weekends' nên là 'weekend'."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 1.0,
+          "type": "M:PUNCT",
+          "start": 5,
+          "end": 5,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "I play football with a friend every weekend.",
+      "boundary_rule_matches_reference": false
+    },
+    {
+      "conversation": 9,
+      "outcome": "success",
+      "history": [
+        "This laptop is very fast but it costs a lot."
+      ],
+      "Raw Input (U)": "I am agree with you nhưng mà giá hơi cao",
+      "LID Output (U_EN)": "I am agree with you",
+      "CoEdIT Top-1": "I agree with you.",
+      "N-best Edit Voting (Y_GEC)": "I agree with you.",
+      "Reference": "I agree with you",
+      "FLAN-T5 Reply (Y_Chat)": "I'm afraid I can't afford it.",
+      "context_C": "Person: This laptop is very fast but it costs a lot. You: I'm afraid it's too expensive for me.",
+      "context_words": 19,
+      "candidates": [
+        {
+          "text": "I agree with you.",
+          "score": -0.044,
+          "weight": 0.964
+        },
+        {
+          "text": "I agree with you",
+          "score": -0.4079,
+          "weight": 0.0253
+        },
+        {
+          "text": "I am agree with you.",
+          "score": -0.4977,
+          "weight": 0.0103
+        },
+        {
+          "text": "I agree with you,",
+          "score": -0.8273,
+          "weight": 0.0004
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "am",
+          "correction": "",
+          "score": 0.9897,
+          "type": "U:VERB:TENSE",
+          "start": 1,
+          "end": 2,
+          "beam_rank": 1,
+          "explanation": "Sai thì của động từ: 'am' nên là '∅' cho khớp với thời gian của câu (ví dụ có 'yesterday' thì dùng quá khứ)."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 0.9743,
+          "type": "M:PUNCT",
+          "start": 5,
+          "end": 5,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "I agree with you.",
+      "boundary_rule_matches_reference": true
+    },
+    {
+      "conversation": 10,
+      "outcome": "failure",
+      "history": [
+        "I was very busy last week."
+      ],
+      "Raw Input (U)": "Yesterday tôi go to school and I has a exam",
+      "LID Output (U_EN)": "Yesterday go to school and I has a exam",
+      "CoEdIT Top-1": "Yesterday I went to school, and I had an exam.",
+      "N-best Edit Voting (Y_GEC)": "Yesterday I went to school, and I had an exam.",
+      "Reference": "Yesterday went to school and I had an exam",
+      "FLAN-T5 Reply (Y_Chat)": "I'm glad to hear that.",
+      "context_C": "Person: I was very busy last week. You: I'm sorry to hear that.",
+      "context_words": 13,
+      "candidates": [
+        {
+          "text": "Yesterday I went to school, and I had an exam.",
+          "score": -0.0408,
+          "weight": 0.6122
+        },
+        {
+          "text": "Yesterday, I went to school, and I had an exam.",
+          "score": -0.1603,
+          "weight": 0.1852
+        },
+        {
+          "text": "Yesterday I went to school, and I have an exam.",
+          "score": -0.1974,
+          "weight": 0.1278
+        },
+        {
+          "text": "Yesterday I went to school, and I has an exam.",
+          "score": -0.2509,
+          "weight": 0.0749
+        }
+      ],
+      "edits_A": [
+        {
+          "original": "",
+          "correction": "I",
+          "score": 0.8148,
+          "type": "M:PRON",
+          "start": 1,
+          "end": 1,
+          "beam_rank": 1,
+          "explanation": "Thiếu đại từ: câu tiếng Anh luôn cần chủ ngữ (I, you, he, she, it, we, they)."
+        },
+        {
+          "original": "go",
+          "correction": "went",
+          "score": 1.0,
+          "type": "R:VERB:TENSE",
+          "start": 1,
+          "end": 2,
+          "beam_rank": 1,
+          "explanation": "Sai thì của động từ: 'go' nên là 'went' cho khớp với thời gian của câu (ví dụ có 'yesterday' thì dùng quá khứ)."
+        },
+        {
+          "original": "",
+          "correction": ",",
+          "score": 1.0,
+          "type": "M:PUNCT",
+          "start": 4,
+          "end": 4,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu ','."
+        },
+        {
+          "original": "has",
+          "correction": "had",
+          "score": 0.7973,
+          "type": "R:VERB:TENSE",
+          "start": 6,
+          "end": 7,
+          "beam_rank": 1,
+          "explanation": "Sai thì của động từ: 'has' nên là 'had' cho khớp với thời gian của câu (ví dụ có 'yesterday' thì dùng quá khứ)."
+        },
+        {
+          "original": "a",
+          "correction": "an",
+          "score": 1.0,
+          "type": "R:DET",
+          "start": 7,
+          "end": 8,
+          "beam_rank": 1,
+          "explanation": "Dùng 'an' trước từ bắt đầu bằng âm nguyên âm (a, e, i, o, u) và 'a' trước âm phụ âm, nên 'a' đổi thành 'an'."
+        },
+        {
+          "original": "",
+          "correction": ".",
+          "score": 1.0,
+          "type": "M:PUNCT",
+          "start": 9,
+          "end": 9,
+          "beam_rank": 1,
+          "explanation": "Thiếu dấu câu '.'."
+        }
+      ],
+      "Y_GEC_with_boundary_rule": "Yesterday I went to school, and I had an exam.",
+      "boundary_rule_matches_reference": false
+    }
+  ]
+}
