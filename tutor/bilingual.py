@@ -13,8 +13,9 @@ from __future__ import annotations
 import re
 from typing import Callable, List, Mapping, Optional, Sequence, Tuple
 
+from tutor.cases import _PAST
 from tutor.lid_module import VI, LIDResult
-from tutor.meaning import faithful, restore, words
+from tutor.meaning import content_words, faithful, restore, words
 
 # Short fragments around English words; longest match wins.
 PHRASES = {
@@ -116,12 +117,49 @@ def whole_draft(lid: LIDResult, translations: Sequence[str],
     return None
 
 
+# The translator was also trained on software menus; short or lower-case input brings them back.
+_MENU_TEXT = re.compile(r"_Other Organi[sz]er|@\w+|%\w|\w@\w|Synchroni[sz]ing folder", re.I)
+
+
+def as_sentence(text: str) -> str:
+    """Capital and full stop. "cuộc đua championship giờ mới start" as typed becomes "Synchronising
+    folder failed"; written as a sentence it becomes "The championship race is now start."."""
+    text = text.strip()
+    text = text[:1].upper() + text[1:]
+    return text if text[-1:] in ".!?…" else text + "."
+
+
+_VERY = re.compile(r"(?<!\w)(?:rất|quá|lắm)(?!\w)", re.I)
+_VERY_EN = {"very", "really", "so", "too", "lot", "much", "many", "such"}
+_BASE_VERBS = "|".join(sorted({*_PAST, *"like prefer want need love hate agree believe".split()} - {"be"}))
+_BE_VERB = re.compile(rf"(?:\b(?:am|is|are|was|were)|['’](?:m|s|re)) (?:(?:not|now|just|only|still|also) )*"
+                      rf"(?:{_BASE_VERBS})\b", re.I)
+
+
+def complete_first(lid: LIDResult, translations: Sequence[str], pieces: Sequence[str]) -> List[str]:
+    """Best translations first; the translator's own order decides between equals.
+
+    1. Without "be" + the learner's plain verb ("I'm not understand", "He's now wake up"): that
+       error would be ours, and the corrector does not always repair it.
+    2. With the Vietnamese content words: "The championship is now starting" has lost "cuộc đua"
+       (race), "He drives fast" has lost "rất" (very). A word counts when the translation of its
+       fragment and at least two translations of the whole sentence have it."""
+    sets = [{w.lower() for w in words(t)} for t in translations]
+    wanted = {w for p in pieces for w in content_words(p) if sum(w in s for s in sets) > 1}
+    very = bool(_VERY.search(lid.normalized))
+
+    def rank(k):
+        broken = bool(_BE_VERB.search(restore(lid.isolated_en, translations[k])[0]))
+        return broken, -len(wanted & sets[k]) - (very and bool(_VERY_EN & sets[k]))
+    return [translations[k] for k in sorted(range(len(translations)), key=rank)]
+
+
 def pick_supported(candidates: Sequence[str], translations: Sequence[str]) -> str:
     """The fragment translation best supported by the translations of the whole sentence.
     A fragment alone is easily misread: "bác sĩ" -> "I'm sorry, doctor"."""
     known = {w.lower() for t in translations for w in words(t)}
     options = [p.strip(" .-") for c in candidates for p in (c, *c.split(","))]
-    options = [o for o in options if words(o)] or [candidates[0]]
+    options = [o for o in options if words(o) and not _MENU_TEXT.search(o)] or [candidates[0]]
 
     def support(o):
         ws = [w.lower() for w in words(o)]
@@ -180,6 +218,12 @@ def _translate_segment(core: str, translate, extra: Mapping[str, str]) -> str:
     return " ".join([*head, new])
 
 
+def _between(lid: LIDResult) -> List[Tuple[int, int]]:
+    """Char spans of the Vietnamese around the learner's English."""
+    ends = [0, *(end for _, end in lid.en_runs)]
+    return list(zip(ends, [*(start for start, _ in lid.en_runs), len(lid.normalized)]))
+
+
 def _drop_bai(text: str, lid: LIDResult) -> str:
     starts = {start for start, end in lid.en_runs if words(text[start:end])
               and words(text[start:end])[0].lower() not in _NOT_NOUN}
@@ -208,10 +252,15 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
 
     if nbest is not None:
         # "bài essay": the translator reads bài as "song".
-        translations = nbest(_drop_bai(text, lid))
-        draft = whole_draft(lid, translations, names)
-        if draft:
-            return draft
+        typed = _drop_bai(text, lid)
+        translations = []
+        for version in dict.fromkeys([as_sentence(typed), typed]):
+            found = [t for t in nbest(version) if not _MENU_TEXT.search(t)]
+            translations += found
+            segments = [s for s in (text[a:b].strip(" ,;:.!?…") for a, b in _between(lid)) if s]
+            draft = whole_draft(lid, complete_first(lid, found, translate(segments)), names)
+            if draft:
+                return draft
         translate = lambda texts: [pick_supported(nbest(t), translations) for t in texts]
 
     question = _QUESTION.match(text)

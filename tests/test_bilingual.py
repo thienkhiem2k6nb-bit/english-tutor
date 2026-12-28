@@ -64,3 +64,33 @@ def test_classifier_before_english_noun(text, expected):
     out, spans = full_draft(lid, lambda ts: ["two" if t == "hai" else "<" + t + ">" for t in ts])
     assert out == expected
     assert all(out[a:b] in text for a, b in spans)      # only the learner's own words
+
+
+def test_whole_sentence_is_translated_as_a_sentence():
+    """Typed in lower case without a full stop, the real translator answers with menu texts."""
+    seen = []
+
+    def nbest(text):
+        seen.append(text)
+        if text != "Cuộc đua championship giờ mới start.":
+            return ["Synchronising folder failed: %s:"]
+        return ["The championship is now starting.", "The championship race is now starting.",
+                "The championship race now starts."]
+    lid = build_lid()("cuộc đua championship giờ mới start")
+    out, spans = full_draft(lid, lambda ts: ["race" if "đua" in t else "new Time" for t in ts], nbest)
+    assert seen == ["Cuộc đua championship giờ mới start."]
+    assert "race" in out and "Time" not in out          # "race" is not lost
+    assert {out[a:b] for a, b in spans} == {"championship", "start"}
+
+
+def test_translation_with_our_own_verb_error_comes_last():
+    lid = build_lid()("Tôi không understand câu hỏi này")
+    out, _ = full_draft(lid, lambda ts: ts, lambda t: ["I'm not understand this question.",
+                                                       "I don't understand this question."])
+    assert out == "I don't understand this question."
+
+
+def test_menu_texts_never_reach_the_draft():
+    lid = build_lid()("meeting sắp start rồi")
+    out, _ = full_draft(lid, lambda ts: ts, lambda t: ["_Other Organiser", "soon"])
+    assert "Organiser" not in out

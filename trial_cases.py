@@ -68,13 +68,17 @@ CASES = [Case(group, text, tuple(accepted)) for group, text, *accepted in [
      "Could you help me with this exercise", "Can you help me with this homework"),
     ("tron", "I lost umbrella của tôi", "I lost my umbrella"),
     ("tron", "Cái laptop này is too đắt for me", "This laptop is too expensive for me"),
+    ("tron", "cuộc đua championship giờ mới start", "The championship race is now starting",
+     "The championship race is only starting now", "The championship race is only now starting",
+     "The championship race is just starting now", "The championship race has only just started"),
     # Phủ định phải còn nguyên
     ("phudinh", "Tôi không like spicy food", "I don't like spicy food"),
     ("phudinh", "I chưa finished the report", "I haven't finished the report",
      "I have not finished the report", "I didn't finish the report",
      "I haven't finished the report yet", "I have not yet finished the report"),
     # Tên riêng, địa danh, món ăn
-    ("ten", "Hôm qua tôi met Hương at the park", "Yesterday I met Huong at the park"),
+    ("ten", "Hôm qua tôi met Hương at the park", "Yesterday I met Huong at the park",
+     "I met Huong at the park yesterday"),
     ("ten", "Bạn Hoa is my best friend", "Hoa is my best friend"),
     ("ten", "Tôi want to eat phở in Đà Nẵng", "I want to eat pho in Da Nang"),
     ("ten", "Đức and Lan is my friends", "Duc and Lan are my friends"),

@@ -95,7 +95,8 @@ docker run -p 7860:7860 english-tutor
 This mode is not the system of the paper; `paper` mode and the experiments do not use it.
 
 1. `tooday, tôi ate bữa sáng` -> `tooday, I ate breakfast`: the whole message is
-   translated and the learner's own English forms are put back. A translation that loses a content
+   translated, written as a sentence (capital, full stop) because the translator answers bare
+   lower-case text with software menu strings, and the learner's own English forms are put back. A translation that loses a content
    word, a person or a negation is refused; if all are, only the Vietnamese pieces are translated.
    In the piecewise case a classifier before an English noun becomes an article (`cái project` ->
    `the project`).

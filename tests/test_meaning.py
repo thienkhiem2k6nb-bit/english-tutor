@@ -39,5 +39,5 @@ def test_changes_meaning(etype, o, c, bad):
 def test_unfaithful_translation_falls_back_to_supported_pieces():
     table = {"Em gái mình want to become a bác sĩ": ["My sister wants to see a doctor."],
              "Em gái mình": ["My sister."], "bác sĩ": ["I'm sorry, doctor.", "Yes, doctor."]}
-    out, _ = full_draft(build_lid()("Em gái mình want to become a bác sĩ"), None, lambda t: table[t])
+    out, _ = full_draft(build_lid()("Em gái mình want to become a bác sĩ"), lambda ts: ts, lambda t: table[t.rstrip(".")])
     assert out == "My sister want to become a doctor"

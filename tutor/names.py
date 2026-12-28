@@ -69,7 +69,7 @@ phượng thảo hiếu cường đức quyên oanh diễm thủy thúy trinh lo
 nguyệt tuyết uyên vân tùng quân quốc thịnh toàn hưng việt minh trúc duyên bảo ngân nhi
 lan vinh vũ khang quang vy châu hải""".split())
 _WHEN = {"hôm", "ngày", "tại", "lúc", "về", "từ", "tối", "sáng", "chiều", "vào", "at", "in", "on", "nha"}
-_CLEAR_BEFORE = set("""và với gặp hỏi gọi nhờ cho của tôi mình là cùng từ bởi tớ yêu nhớ thấy tên
+_CLEAR_BEFORE = set("""và với gặp hỏi gọi nhờ cho của tôi mình là cùng từ bởi tớ yêu nhớ thấy tên qua nay
 met meet see saw ask asked tell told call called miss missed help helped love loves and with""".split())
 # What people do or are: after or before these any given name counts, even "hoa" or "lan".
 _MEETS = {"met", "meet", "ask", "asked", "tell", "told", "call", "called", "invite", "invited"}

@@ -21,7 +21,7 @@ def names(text):
     ("Chợ Bến Thành is very famous", ["Ben Thanh Market"]),
     ("Nhật Minh is taller than Gia Bảo", ["Nhat Minh", "Gia Bao"]),
     ("Khi Lan came, tôi was sleeping", ["Lan"]),
-    ("hương is my friend", ["Huong"]), ("tôi và đức are friends", ["Duc"]),
+    ("hương is my friend", ["Huong"]), ("hôm qua hương go to đà nẵng", ["Huong", "Da Nang"]), ("tôi và đức are friends", ["Duc"]),
     ("bạn hoa is my best friend", ["Hoa"]), ("tôi met lan yesterday", ["Lan"]),
     ("my name is nguyễn thiện khiêm", ["Nguyen Thien Khiem"]), ("Phượng is my sister", ["Phuong"]),
     ("Tôi study at trường Đại học Bách Khoa", ["Bach Khoa"]),

@@ -57,6 +57,11 @@ def _content(text: str) -> set:
             and "'" not in w}
 
 
+def content_words(text: str) -> set:
+    return {w.lower() for w in words(text) if w.lower() not in _FUNCTION and w.lower() not in _PERSON
+            and "'" not in w}
+
+
 def faithful(utterance: str, english_part: str, translation: str) -> bool:
     """Every content word and person of the learner's English is still there, and negation is
     neither lost nor invented."""
@@ -92,7 +97,10 @@ def restore(english_part: str, translation: str) -> Tuple[str, List[Tuple[int, i
     for i, j, n in blocks:
         for k in range(n):
             m, word = found[j + k], mine[i + k]
-            if m.group(0).lower() == word.lower() or "'" in m.group(0) + word:
+            if i + k == 0 and m.start() and len(word) > 1 and word.islower() \
+                    and m.group(0) == word.capitalize():
+                pass                                    # capital added for the translator only
+            elif m.group(0).lower() == word.lower() or "'" in m.group(0) + word:
                 word = m.group(0)
             out += translation[pos:m.start()]
             spans.append((len(out), len(out) + len(word)))
