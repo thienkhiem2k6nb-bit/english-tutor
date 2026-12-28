@@ -49,3 +49,18 @@ def test_learner_words_stay_as_typed(text, table, expected, mine):
 def test_phrases():
     assert from_phrases("Tôi không thích") == "I don't like"
     assert from_phrases("tôi xyz") is None
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("We discuss about cái project", "We discuss about the project"),
+    ("We finished cái project này yesterday", "We finished this project yesterday"),
+    ("We finished cái project của tôi yesterday", "We finished my project yesterday"),
+    ("I bought một chiếc car", "I bought a car"),
+    ("I read mấy cái email này yesterday", "I read these email yesterday"),
+    ("I bought hai cái laptop", "I bought two laptop"),
+])
+def test_classifier_before_english_noun(text, expected):
+    lid = build_lid()(text)
+    out, spans = full_draft(lid, lambda ts: ["two" if t == "hai" else "<" + t + ">" for t in ts])
+    assert out == expected
+    assert all(out[a:b] in text for a, b in spans)      # only the learner's own words

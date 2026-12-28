@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import errant
 import pytest
 
-from cases import find_issues, new_things, past_form, repaired, spelling_fix, third_person, usage_notes
+from cases import (adds_future, asks_again, find_issues, new_things, odd_reply, past_form, repaired, spelling_fix,
+                   third_person, usage_notes)
 from pipeline import Config, Corrector
 
 
@@ -118,3 +119,75 @@ def test_edits_of_translated_words_are_marked(run):
     assert [(e["correction"], e["origin"]) for e in gec["edits"]] == [("the", "translation")]
     gec = run("she go home", [("she goes home", -0.1)])
     assert [(e["correction"], e["origin"]) for e in gec["edits"]] == [("goes", "learner")]
+
+
+@pytest.mark.parametrize("text,fixed", [
+    ("The project that we didn't finished.", "The project that we didn't finish."),
+    ("She does not likes coffee.", "She does not like coffee."),
+    ("He didn't went home.", "He didn't go home."),
+    ("They don't studied hard.", "They don't study hard."),
+    ("I can went there.", "I can go there."),
+])
+def test_base_form_after_auxiliary(parse, text, fixed):
+    assert repaired(parse, text) == fixed
+
+
+@pytest.mark.parametrize("text", [
+    "What he did surprised me.", "We didn't need it.", "I have not finished it.", "He did not read it.",
+    "The work we did helped them.", "It must be finished today.", "I didn't feed the cat.",
+    "This will not achieved.", "We should used it.",
+])
+def test_correct_auxiliaries_are_left_alone(parse, text):
+    assert repaired(parse, text) == text
+
+
+@pytest.mark.parametrize("said,fixed,bad", [
+    ("We discuss the project", "We will discuss the project", True),
+    ("I eat rice.", "I'll eat rice.", True),
+    ("Tomorrow I visit her.", "Tomorrow I will visit her.", False),
+    ("If it rains, I stay home.", "If it rains, I will stay home.", False),
+    ("I will goes there.", "I will go there.", False),
+    ("She go home.", "She goes home.", False),
+])
+def test_adds_future(said, fixed, bad):
+    assert adds_future(said, fixed) == bad
+
+
+def test_future_is_not_invented(run):
+    beams = [("We will discuss the project", -0.234), ("We will discuss the project.", -0.324),
+             ("We will discuss about the project", -0.403), ("We discuss the project", -0.652)]
+    assert run("We discuss about the project", beams)["corrected"] == "We discuss the project"
+    assert run("We discuss the project", beams[:2])["corrected"].startswith("We discuss the project")
+    gec = run("Tomorrow I visit my grandmother.", [("Tomorrow I will visit my grandmother.", -0.1)])
+    assert gec["corrected"] == "Tomorrow I will visit my grandmother."
+
+
+@pytest.mark.parametrize("said,reply,bad", [
+    ("I went to school yesterday.", "What did you do yesterday?", True),
+    ("I went to school yesterday.", "What did you do there?", False),
+    ("I went to school yesterday.", "What time did you go to school?", False),
+    ("I didn't go to school yesterday.", "What did you do yesterday?", False),
+    ("If I were rich, I would travel the world.", "What would you do if you were rich?", True),
+    ("I have 3 books.", "How many books do you have?", True),
+    ("I have 3 books.", "How many do you have?", True), ("I like books.", "How many do you have?", False),
+    ("If I were rich, I would travel the world.", "What would you like to do if you were rich?", True),
+    ("I have two cats and a dog.", "How many dogs do you have?", True),
+    ("I like dogs.", "How many dogs do you have?", False),
+    ("She has lived here for ten years.", "How long has she lived here?", True),
+    ("I received an email from my teacher.", "Is it from your teacher?", True),
+    ("I ate breakfast.", "What did you eat?", False),
+    ("I bought two laptops.", "What kind of laptops did you buy?", False),
+    ("Can you help me?", "Do you need help?", False),
+])
+def test_asks_again(parse, said, reply, bad):
+    assert asks_again(parse(reply), parse(said)) == bad
+
+
+@pytest.mark.parametrize("reply,bad", [
+    ("Huong is a friend of mine, isn't he?", True), ("Huong is nice, aren't you?", True),
+    ("It's a project that I've been working on for a long time.", True), ("Have you been there?", False),
+    ("You like tea, don't you?", False), ("It's sunny today, isn't it?", False),
+    ("What did you do there?", False),
+])
+def test_odd_reply(reply, bad):
+    assert odd_reply(reply) == bad

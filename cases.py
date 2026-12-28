@@ -2,6 +2,7 @@
 
   case 1  spelling   a non-word one letter away from a common word   tooday -> today
   case 2  agreement  pronoun subject + finite verb                   I eats -> I eat
+  case 4  form       do/does/did + not, or a modal, + verb        didn't finished -> didn't finish
   case 3  tense      time expression + the verb it belongs to        yesterday I eat -> ate
 
 ``find_issues`` lists the clear errors of a sentence and ``repaired`` fixes them. The
@@ -100,7 +101,7 @@ _UNREAL = re.compile(r"\b(?:if|wish|would|could|rather)\b", re.I)
 
 @dataclass
 class Issue:
-    case: str                  # "spelling" | "agreement" | "tense"
+    case: str                  # "spelling" | "agreement" | "tense" | "form"
     index: int                 # token index
     fix: Optional[str] = None  # None: wrong, but there is no safe one-word repair
     cue: str = ""              # the time expression
@@ -201,6 +202,63 @@ def _tense(time: str, cue: str, verb) -> Optional[Issue]:
     return None
 
 
+# Never a participle: "can went" is a wrong form, but "will not achieved" may lack "be".
+_ONLY_PAST = set("went came ate saw took gave wrote drove spoke knew began forgot broke chose drank "
+                 "sang swam flew grew wore".split())
+
+
+def base_form(word: str) -> Optional[str]:
+    """finished -> finish, went -> go, goes -> go; None when ``word`` is no inflected verb."""
+    if word in _SAME:
+        return None
+    if word in _BASE:
+        return _BASE[word]
+    stems = {word[:-1], word[:-2], word[:-3], word[:-3] + "y"}
+    good = [s for s in stems - {"us"} if len(s) > 1 and word in (past_form(s), third_person(s))
+            and zipf_frequency(s, "en") >= 3]
+    return max(good, key=lambda s: zipf_frequency(s, "en"), default=None)
+
+
+def _form(doc) -> List[Issue]:
+    """The verb right after "didn't" or "can" must be the base form. CoEdIT misses this in
+    longer sentences. After a modal only sure cases count. "did" counts only with "not": "what he did surprised me" is fine."""
+    out = []
+    for t in doc:
+        do = t.lower_ in ("do", "does", "did")
+        if not (do or t.tag_ == "MD"):
+            continue
+        i, negated = t.i + 1, False
+        while i < len(doc) and (doc[i].lower_ in ("not", "n't", "n’t") or negated and doc[i].tag_ == "RB"):
+            negated = True
+            i += 1
+        if i == len(doc) or do and not negated:
+            continue
+        verb = doc[i]
+        if do and verb.tag_ not in ("VBD", "VBN", "VBZ") and verb.lower_ not in _BASE:
+            continue
+        if not do and verb.tag_ != "VBZ" and verb.lower_ not in _ONLY_PAST:
+            continue
+        base = base_form(verb.lower_)
+        if base and base != verb.lower_:
+            out.append(Issue("form", verb.i, base))
+    return out
+
+
+_WILL = re.compile(r"\b(?:will|shall|won['’]t)\b|['’]ll\b", re.I)
+# Anything that can call for "will": a future time, a condition, a prediction or a promise.
+_FUTURE_CUE = re.compile(
+    r"\b(?:tomorrow|tonight|next|later|soon|future|coming|upcoming|if|unless|when|until|till|once|before|"
+    r"after|in (?:a|an|\d+|two|three|few)|hope|think|believe|sure|promise|expect|maybe|probably|perhaps|"
+    r"would|could|might|may|going to|gonna|20[2-9]\d)\b", re.I)
+
+
+def adds_future(original: str, correction: str) -> bool:
+    """The correction speaks of the future and the learner did not. CoEdIT likes to turn
+    "We discuss the project" into "We will discuss the project"."""
+    return bool(_WILL.search(correction)) and not _WILL.search(original) \
+        and not _FUTURE_CUE.search(original)
+
+
 def find_issues(doc, misspelled: Collection[str] = (), vi_past: bool = False) -> List[Issue]:
     """Clear errors of one sentence (a spaCy doc). ``misspelled``: the learner's
     non-words in lower case."""
@@ -208,6 +266,8 @@ def find_issues(doc, misspelled: Collection[str] = (), vi_past: bool = False) ->
     for t in doc:
         if t.lower_ in misspelled:
             found[t.i] = Issue("spelling", t.i, spelling_fix(t.lower_))
+    for issue in _form(doc):
+        found.setdefault(issue.index, issue)
     if not _UNREAL.search(doc.text):
         for time, cue, verb in _timed_verbs(doc, vi_past):
             issue = _tense(time, cue, verb)
@@ -272,3 +332,50 @@ def new_things(reply_doc, *known_docs) -> int:
     known = _GENERIC | {t.lemma_.lower() for d in known_docs for t in d}
     return len({t.lemma_.lower() for t in reply_doc
                 if t.pos_ in ("NOUN", "PROPN") and t.is_alpha} - known)
+
+
+_ASKS = re.compile(r"\s*(?:do|does|did|is|are|was|were|have|has|had)\b", re.I)
+_WHAT_DO = re.compile(r"\s*what (?:do|did|are|were|will|would) you (?:like to )?(?:do|doing)\b", re.I)
+_NEGATED = re.compile(r"\b(?:not|never|no|cannot)\b|n['’]t\b", re.I)
+_QUANTITY = {"a", "an", "one"}
+
+
+def _content(doc) -> set:
+    return {t.lemma_.lower() for t in doc if t.is_alpha and not t.is_stop
+            and t.pos_ in ("NOUN", "PROPN", "VERB", "ADJ", "ADV")}
+
+
+def asks_again(reply_doc, said_doc) -> bool:
+    """The reply asks for what the learner has just said: "I went to school yesterday." -
+    "What did you do yesterday?", "I have 3 books." - "How many books do you have?"."""
+    reply, said = reply_doc.text.strip(), said_doc.text.strip()
+    if not reply.endswith("?") or said.endswith("?") or _NEGATED.search(said):
+        return False
+    known = {t.lemma_.lower() for t in said_doc}
+    many = re.match(r"\s*how many (\w+)", reply, re.I)
+    if many:
+        counted = {t.head.lemma_.lower() for t in said_doc
+                   if t.dep_ == "nummod" or t.lower_ in _QUANTITY and t.dep_ == "det"}
+        if many[1].lower() in ("do", "did", "are", "have"):         # "How many do you have?"
+            return bool(counted)
+        return any(t.lemma_.lower() in counted for t in reply_doc if t.lower_ == many[1].lower())
+    if re.match(r"\s*how long\b", reply, re.I):
+        return bool(re.search(r"\b(?:for|since)\b", said, re.I))
+    content = _content(reply_doc)
+    if _WHAT_DO.match(reply):                           # "... yesterday", "... if you were rich"
+        content.discard("like")                         # "What would you like to do ...?"
+        return bool(content) and content <= known
+    return bool(_ASKS.match(reply)) and bool(content) and content <= known
+
+
+# The tutor knows nobody the learner talks about: "Huong is a friend of mine".
+_CLAIM = re.compile(r"\b(?:of mine|I(?:['’]ve| have) been|my (?:friend|mother|father|brother|sister|wife|husband|teacher))\b", re.I)
+_TAG = re.compile(r"^(.*),\s*\w+n['’]t (\w+)\?\s*$")
+
+
+def odd_reply(reply: str) -> bool:
+    """An invented acquaintance, or a tag question about somebody else ("Huong is ..., aren't you?")."""
+    tag = _TAG.match(reply)
+    return bool(_CLAIM.search(reply)) or bool(
+        tag and tag[2].lower() in ("i", "you", "we")
+        and not re.search(rf"\b{tag[2]}\b", tag[1], re.I))

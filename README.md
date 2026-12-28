@@ -36,6 +36,7 @@ U ──> Stage 1: word-level LID (diacritics + phonotactics + wordfreq + HMM) �
 | `pick_examples.py` | Selects qualitative examples |
 | `m2.py` | M² scoring helper |
 | `test_*.py` | Unit tests (no model download needed) |
+| `trial_cases.py` | End-to-end cases with the real models (`trial_cases.py thi ten --no-chat` runs some groups only) |
 | `results/` | Paper tables and figures |
 | `Dockerfile` | Container for Hugging Face Spaces (port 7860) |
 
@@ -90,16 +91,21 @@ This mode is not the system of the paper; `paper` mode and the experiments do no
 1. `tooday, tôi ate bữa sáng` -> `tooday, I ate breakfast`: the whole message is
    translated and the learner's own English forms are put back. A translation that loses a content
    word, a person or a negation is refused; if all are, only the Vietnamese pieces are translated.
+   In the piecewise case a classifier before an English noun becomes an article (`cái project` ->
+   `the project`).
    Vietnamese names, places and dishes are swapped for names the models copy (`Hoa` -> `Mary`)
    and put back afterwards without marks (`Hoa`, `Da Nang`), so `Đức` is not read as "Germany".
-2. Clear errors are repaired before the beam search: non-words, subject-verb agreement with a
+2. Clear errors are repaired before the beam search: non-words, the verb form after an auxiliary
+   (`didn't finished`), subject-verb agreement with a
    pronoun, and tense against a time expression (`yesterday`, `tomorrow`, or Vietnamese `đã`).
-   Candidates that still contain one lose 0.5 in score. Edits that add or
+   Candidates that still contain one, or that add a "will" nothing in the sentence asks for,
+   lose 0.5 in score. Edits that add or
    drop a content word or a negation are discarded. The vote is otherwise Algorithm 1.
 3. If both tenses are correct (`today, I ate / I eat`), the learner's form stays and a note
    explains the difference.
 4. FLAN-T5 answers the corrected sentence, after the correction instead of in parallel. A reply
-   that names a noun nobody mentioned is replaced by the next beam or by a neutral question.
+   that names a noun nobody mentioned, asks for what was just said or claims an acquaintance
+   (`Huong is a friend of mine`) is replaced by the next beam or by a neutral question.
 
 On the 500 BEA-2019 development sentences, step 2 changes ERRANT F0.5 from 43.88 to 45.61.
 The rules were adjusted on these same sentences.

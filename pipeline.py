@@ -28,7 +28,8 @@ from rank_bm25 import BM25Plus
 from wordfreq import word_frequency
 
 from bilingual import full_draft
-from cases import find_issues, new_things, repaired, spelling_fix, usage_notes
+from cases import (Issue, adds_future, asks_again, find_issues, new_things, odd_reply, repaired,
+                   spelling_fix, usage_notes)
 from explain import explain
 from lid_module import EN, VI, LIDResult, WordLevelLID
 from meaning import changes_meaning
@@ -471,6 +472,9 @@ class Corrector:
                         "segments": [{"text": text, "edit": None}], "too_long": True, "notes": []}
             docs = [parse(t) for t, _ in beams]
             issues = [find_issues(d, misspelled, vi_past) for d in docs]
+            for (t, _), found in zip(beams, issues):
+                if adds_future(text, t):                # "We discuss" is not "We will discuss"
+                    found.append(Issue("future", 0))
             z = [s - self.cfg.case_penalty * len(i) for (_, s), i in zip(beams, issues)]
             order = sorted(range(len(beams)), key=lambda k: -z[k])     # h_1 = best after the checks
             weights = softmax_weights([z[k] for k in order], self.cfg.temperature)
@@ -478,6 +482,7 @@ class Corrector:
                           for rank, k in enumerate(order)]
             cand_edits = [[e for e in c if not changes_meaning(
                 e.type, orig[e.start:e.end].text, e.replacement)
+                and not (e.start == e.end and adds_future(text, e.replacement))
                 and not any(t.text in names and t.text not in e.replacement.split()
                             for t in orig[e.start:e.end])] for c in cand_edits]
             edits = vote_edits(cand_edits, weights, self.cfg.tau, self.cfg.edit_mode)
@@ -534,7 +539,7 @@ class Dialogue:
                   "no_repeat_ngram_size": 3,
                   "encoder_no_repeat_ngram_size": 5,    # do not parrot the prompt
                   "repetition_penalty": 1.3}
-    GROUNDED = "That's good to know. Can you tell me more about it?"
+    GROUNDED = "I see. Can you tell me more about it?"        # also fits bad news
     FALLBACK = "I didn't quite get that. Could you tell me more in English?"
 
     def prompt(self, context: str, utterance: str) -> str:
@@ -553,8 +558,8 @@ class Dialogue:
         return self.clean(text)
 
     def grounded_reply(self, context: str, utterance: str, parse) -> str:
-        """Best of the 4 beams that names nothing the learner did not mention; a neutral
-        question when all of them do."""
+        """Best of the 4 beams that names nothing the learner did not mention, does not ask what
+        they have just said and claims no acquaintance; a neutral question when none is left."""
         import torch
 
         with self.lm.lock:
@@ -563,9 +568,13 @@ class Dialogue:
                 out = self.lm.model.generate(**enc, max_new_tokens=self.cfg.chat_max_new_tokens,
                                              num_return_sequences=4, **self.GENERATION)
             texts = self.lm.tokenizer.batch_decode(out, skip_special_tokens=True)
-        known = [parse(utterance), parse(context)]
+        said = parse(utterance)
+        known = [said, parse(context)]
         for text in map(self.clean, texts):
-            if text != self.FALLBACK and not new_things(parse(text), *known):
+            if text == self.FALLBACK or odd_reply(text):
+                continue
+            doc = parse(text)
+            if not new_things(doc, *known) and not asks_again(doc, said):
                 return text
         return self.GROUNDED
 

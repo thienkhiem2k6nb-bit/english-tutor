@@ -51,7 +51,21 @@ PHRASES |= {
     "tối qua": "last night", "sáng nay": "this morning", "chiều nay": "this afternoon",
     "bây giờ": "now", "mỗi ngày": "every day", "hàng ngày": "every day", "suốt ngày": "all day",
     "tốt hơn": "better than", "không khỏe": "not well",
+    "mà": "that", "tôi và bạn tôi": "my friend and I", "tôi và bạn của tôi": "my friend and I",
+    "mình và bạn mình": "my friend and I", "mình và bạn của mình": "my friend and I",
 }
+# Classifiers in front of the learner's noun ("cái project"). They have no English word of their
+# own; alone in the translator "cái" became "what's that?".
+_CLASSIFIERS = set("cái chiếc con bài quyển cuốn bức tấm tờ căn ngôi cây bộ cuộc".split())
+_MANY = set("hai ba bốn năm sáu bảy tám chín mười mấy vài nhiều mỗi từng".split())
+_DEMONSTRATIVE = {"này": "this", "đó": "that", "kia": "that", "ấy": "that"}
+_POINTED = re.compile(rf"^\s*({'|'.join(_DEMONSTRATIVE)})(?!\w)", re.I)
+# English words that cannot open a noun phrase: in "bài is hard" bài is a noun, not a classifier.
+_NOT_NOUN = set("""is are was were am be been has have had do does did don't doesn't didn't will would can
+can't could should must may might and or but so because if when to of in on at for with from i you he
+she it we they a an the this that my your his her our their not""".split())
+# Linking words at the end of a segment belong to the English that follows.
+_LINKS = {"để": "to", "và": "and", "nhưng": "but", "vì": "because", "hoặc": "or"}
 # Function words that may be split off a longer segment; only the rest is machine translated
 # ("ở Hà Nội" -> "in" + "Hanoi"). Left out: words that change the meaning of what follows, and
 # subjects, which the translator needs to build a clause ("tôi buồn ngủ" -> "I'm sleepy").
@@ -115,6 +129,34 @@ def pick_supported(candidates: Sequence[str], translations: Sequence[str]) -> st
     return max(options, key=support)                    # the earliest one on a tie
 
 
+def split_tail(core: str, following: str, after: str, opens: bool) -> Tuple[str, str, bool]:
+    """("mua cái", "laptop") -> ("mua", "the", False): the end of a Vietnamese segment that belongs
+    to the English word ``following``. ``after``: the Vietnamese behind that English run; the
+    last value is True when its "này" / "đó" has been used up ("cái X này" -> "this X")."""
+    segment = core.split()
+    last = segment[-1].lower()
+    if not following:
+        return core, "", False
+    if last in _LINKS and len(segment) > 1 and core.lower() not in PHRASES:
+        return " ".join(segment[:-1]), _LINKS[last], False
+    if last not in _CLASSIFIERS or following.lower() in _NOT_NOUN \
+            or last == "con" and opens and len(segment) == 1:       # "Con goes ...": the child
+        return core, "", False
+    rest = segment[:-1]
+    before = rest[-1].lower() if rest else ""
+    pointed = _POINTED.match(after)
+    this = _DEMONSTRATIVE[pointed[1].lower()] if pointed else ""
+    if before in {"những", "các", "mấy"}:
+        return " ".join(rest[:-1]), {"this": "these", "that": "those"}.get(this, "the"), bool(this)
+    if before in _MANY:                                 # "hai cái laptop" -> "two laptop"
+        return " ".join(rest), "", bool(this)
+    if before == "một":
+        return " ".join(rest[:-1]), "a", False
+    if _OWNED.match(after.strip()):                     # "cái laptop của tôi" -> "my laptop"
+        return " ".join(rest), "", False
+    return " ".join(rest), this or "the", bool(this)
+
+
 def _translate_segment(core: str, translate, extra: Mapping[str, str]) -> str:
     """Phrase table for the whole segment, else for function words at its start, with the
     translator for what remains."""
@@ -138,6 +180,15 @@ def _translate_segment(core: str, translate, extra: Mapping[str, str]) -> str:
     return " ".join([*head, new])
 
 
+def _drop_bai(text: str, lid: LIDResult) -> str:
+    starts = {start for start, end in lid.en_runs if words(text[start:end])
+              and words(text[start:end])[0].lower() not in _NOT_NOUN}
+    for m in reversed(list(re.finditer(r"(?<!\w)bài\s+", text, re.I))):
+        if m.end() in starts:
+            text = text[:m.start()] + text[m.end():]
+    return text
+
+
 def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
                nbest: Optional[Callable[[str], List[str]]] = None,
                names: Sequence[str] = ()) -> Tuple[str, List[Tuple[int, int]]]:
@@ -156,7 +207,8 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
         return (kept or options)[0].strip(), []
 
     if nbest is not None:
-        translations = nbest(text)
+        # "bài essay": the translator reads bài as "song".
+        translations = nbest(_drop_bai(text, lid))
         draft = whole_draft(lid, translations, names)
         if draft:
             return draft
@@ -166,8 +218,13 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
     end_text = question.start(1) if question else len(text)          # without "không?"
     extra = QUESTIONS if question else {}
     out, spans, pos = "", [], 0
-    for start, end in [*lid.en_runs, (end_text, end_text)]:
+    runs = [*lid.en_runs, (end_text, end_text)]
+    pointed = False                                     # "cái X này": "này" is translated already
+    for k, (start, end) in enumerate(runs):
         piece = text[pos:start]
+        if pointed:
+            piece = " " + _POINTED.sub("", piece).lstrip()
+            pointed = False
         owned = _OWNED.match(piece.strip())
         if owned and spans and spans[-1][1] == len(out.rstrip()):
             # The possessive goes in front of the learner's noun, the last word of the run.
@@ -182,11 +239,16 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
         core = piece.strip(" ,;:.!?…")
         if core:
             lead, tail = piece.split(core, 1)
-            new = _translate_segment(core, translate, extra)
+            after = text[end:runs[k + 1][0]] if k + 1 < len(runs) else ""
+            noun = "" if tail.strip() else (words(text[start:end]) or [""])[0]
+            core, last, pointed = split_tail(core, noun, after, not out)
+            new = _translate_segment(core, translate, extra) if core else ""
+            new = " ".join(p for p in (new, last) if p)
+            core = core or last
             if new[:1].isupper() and not re.match(r"I\b", new) and not core[0].isupper():
                 new = new[0].lower() + new[1:]
             piece = lead + new + tail
-        out = _join(out, piece)
+        out = _join(out, re.sub(r" {2,}", " ", piece))
         if end > start:
             out = _join(out, " " if text[start - 1:start].isspace() else "")
             spans.append((len(out), len(out) + end - start))
