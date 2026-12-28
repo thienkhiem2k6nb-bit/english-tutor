@@ -1,9 +1,9 @@
 """Evaluate CoEdIT top-1 vs N-best Edit Filtering vs N-best Edit Voting.
 
-  .venv/bin/python evaluate.py                          # JFLEG test, N=4
-  .venv/bin/python evaluate.py --num-beams 2 4 8        # RQ3
-  .venv/bin/python evaluate.py --tau 0.3 0.5 0.7 --temperature 0.1 1.0
-  .venv/bin/python evaluate.py --gold some_file.m2      # CoNLL-2014 / BEA-2019
+  .venv/bin/python -m experiments.evaluate                          # JFLEG test, N=4
+  .venv/bin/python -m experiments.evaluate --num-beams 2 4 8        # RQ3
+  .venv/bin/python -m experiments.evaluate --tau 0.3 0.5 0.7 --temperature 0.1 1.0
+  .venv/bin/python -m experiments.evaluate --gold some_file.m2      # CoNLL-2014 / BEA-2019
 
 Candidates are generated once per (data, N) and cached in eval_cache/.
 The benchmarks are English only, so Stage-1 LID is NOT applied.
@@ -26,10 +26,10 @@ from pathlib import Path
 
 import numpy as np
 
-from pipeline import (Config, Seq2Seq, apply_edits, extract_edits, softmax_weights,
+from tutor.pipeline import (Config, Seq2Seq, apply_edits, extract_edits, softmax_weights,
                       vote_edits)
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent      # the project folder
 CACHE, RESULTS = ROOT / "eval_cache", ROOT / "results"
 
 

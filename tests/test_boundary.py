@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import errant
 import pytest
 
-from pipeline import Config, Corrector, build_lid, compose_full_sentence
+from tutor.pipeline import Config, Corrector, build_lid, compose_full_sentence
 
 LID = build_lid()
 PAPER = "Tôi muốn book một flight ticket to London"

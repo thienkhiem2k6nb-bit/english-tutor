@@ -1,6 +1,6 @@
 import pytest
 
-from names import mask_names, unmask
+from tutor.names import mask_names, unmask
 
 
 def names(text):
@@ -50,7 +50,7 @@ def test_round_trip():
 
 
 def test_da_before_an_english_verb_is_not_translated(tmp_path):
-    from pipeline import Config, TutorPipeline
+    from tutor.pipeline import Config, TutorPipeline
 
     class Translator:
         seen = []

@@ -2,7 +2,7 @@
 
 import pytest
 
-from explain import explain
+from tutor.explain import explain
 
 TYPES = ["DET", "VERB:TENSE", "VERB:SVA", "VERB:FORM", "VERB:INFL", "VERB", "NOUN:NUM",
          "NOUN:POSS", "NOUN:INFL", "NOUN", "PREP", "PRON", "PUNCT", "ORTH", "SPELL", "MORPH",

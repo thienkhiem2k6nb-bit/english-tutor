@@ -27,14 +27,14 @@ from typing import List, Optional, Sequence
 from rank_bm25 import BM25Plus
 from wordfreq import word_frequency
 
-from bilingual import full_draft
-from cases import (Issue, adds_future, asks_again, find_issues, new_things, odd_reply, repaired,
+from tutor.bilingual import full_draft
+from tutor.cases import (Issue, adds_future, asks_again, find_issues, new_things, odd_reply, repaired,
                    spelling_fix, usage_notes)
-from explain import explain
-from lid_module import EN, VI, LIDResult, WordLevelLID
-from meaning import changes_meaning
-from names import mask_names, unmask
-from session_store import SessionStore
+from tutor.explain import explain
+from tutor.lid_module import EN, VI, LIDResult, WordLevelLID
+from tutor.meaning import changes_meaning
+from tutor.names import mask_names, unmask
+from tutor.session_store import SessionStore
 
 logger = logging.getLogger("tutor")
 
@@ -75,7 +75,7 @@ class Config:
     mt_device: str = os.getenv("MT_DEVICE", "cpu")     # small model; leaves the GPU to the others
     # Conversation history, shared by all workers
     session_db: str = field(default_factory=lambda: os.getenv(
-        "SESSION_DB", str(Path(__file__).with_name("sessions.db"))))
+        "SESSION_DB", str(Path(__file__).resolve().parent.parent / "sessions.db")))
 
     def __post_init__(self):
         if self.edit_mode not in ("filtering", "voting"):

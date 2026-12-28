@@ -1,8 +1,8 @@
 import pytest
 
-from bilingual import full_draft
-from meaning import changes_meaning, faithful, restore
-from pipeline import build_lid
+from tutor.bilingual import full_draft
+from tutor.meaning import changes_meaning, faithful, restore
+from tutor.pipeline import build_lid
 
 
 @pytest.mark.parametrize("u,en,out,ok", [

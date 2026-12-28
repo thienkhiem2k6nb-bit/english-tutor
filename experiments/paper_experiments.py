@@ -24,16 +24,16 @@ from pathlib import Path
 
 import numpy as np
 
-from evaluate import Aligner, errant_counts, gleu_from_stats, gleu_score, gleu_table, load_m2, select
-from m2 import load_gold, m2_counts
-from pipeline import Config
+from experiments.evaluate import Aligner, errant_counts, gleu_from_stats, gleu_score, gleu_table, load_m2, select
+from experiments.m2 import load_gold, m2_counts
+from tutor.pipeline import Config
 
 SEED, B, TAU, T = 42, 1000, 0.5, 0.1
 NS = [2, 4, 8, 12]
 METHODS = ("top1", "filtering", "voting")
 LABEL = {"top1": "CoEdIT Top-1", "filtering": "N-best Edit Filtering", "voting": "N-best Edit Voting"}
 DATASETS = ("conll14", "jfleg")
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent      # the project folder
 DATA, CACHE, OUT = ROOT / "data" / "paper", ROOT / "eval_cache", ROOT / "results"
 TEAM = Path.home() / "Downloads" / "NBest_Edit_Voting_Filtering_Research"
 TEAM_NAME = {"top1": "coedit__top1", "filtering": "coedit__filter_t0.5_soft0.1",

@@ -1,13 +1,13 @@
 """Candidate qualitative examples (8-20 words, Top-1 != Voting) -> results/qualitative_candidates.md
 
-  .venv/bin/python pick_examples.py            # after `paper_experiments.py table2`
+  .venv/bin/python -m experiments.pick_examples            # after `python -m experiments.paper_experiments table2`
 """
 
 from __future__ import annotations
 
-from evaluate import Aligner, errant_counts, gleu_from_stats, gleu_table
-from paper_experiments import DATA, OUT, T, TAU, Bench, beam_file, json, read_lines
-from pipeline import apply_edits, softmax_weights
+from experiments.evaluate import Aligner, errant_counts, gleu_from_stats, gleu_table
+from experiments.paper_experiments import DATA, OUT, T, TAU, Bench, beam_file, json, read_lines
+from tutor.pipeline import apply_edits, softmax_weights
 
 BUCKETS = {
     1: "Good 1: unnecessary Top-1 edit avoided (CoNLL-2014)",

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent      # the project folder
 SRC = ROOT / "third_party" / "m2scorer" / "scripts"
 DST = ROOT / "third_party" / "m2scorer_py3"
 

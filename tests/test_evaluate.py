@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from evaluate import Aligner, errant_counts, gleu_score, gleu_table, load_m2, prf, select, write_m2
+from experiments.evaluate import Aligner, errant_counts, gleu_score, gleu_table, load_m2, prf, select, write_m2
 
 
 @pytest.fixture(scope="module")
@@ -40,7 +40,7 @@ def test_filtering_cannot_add_edits_outside_top1(aligner):
 
 
 def test_generation_resumes_after_crash(tmp_path, monkeypatch):
-    import evaluate
+    from experiments import evaluate
 
     calls = []
 
@@ -61,7 +61,7 @@ def test_generation_resumes_after_crash(tmp_path, monkeypatch):
 
 
 def test_paired_bootstrap_ci_and_p_value():
-    from paper_experiments import paired_bootstrap, prf_metric
+    from experiments.paper_experiments import paired_bootstrap, prf_metric
 
     base = np.tile([1.0, 1.0, 1.0], (200, 1))          # tp, fp, fn per sentence
     better = np.tile([2.0, 0.0, 0.0], (200, 1))
@@ -74,7 +74,7 @@ def test_paired_bootstrap_ci_and_p_value():
 
 
 def test_paired_bootstrap_is_reproducible_and_brackets_noise():
-    from paper_experiments import paired_bootstrap, prf_metric
+    from experiments.paper_experiments import paired_bootstrap, prf_metric
 
     rng = np.random.default_rng(0)
     a, b = rng.integers(0, 3, (100, 3)).astype(float), rng.integers(0, 3, (100, 3)).astype(float)
@@ -86,7 +86,7 @@ def test_paired_bootstrap_is_reproducible_and_brackets_noise():
 
 
 def test_m2_scorer_port():
-    from m2 import SRC, m2_counts
+    from experiments.m2 import SRC, m2_counts
 
     if not SRC.is_dir():
         pytest.skip("m2scorer not cloned into third_party/ (see README)")

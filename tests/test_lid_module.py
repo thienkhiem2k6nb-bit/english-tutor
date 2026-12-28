@@ -1,13 +1,13 @@
 """Unit tests for lid_module (stdlib unittest; also runs under pytest).
 
-    python -m unittest -v test_lid_module      # or: python lid_module.py --test
+    python -m unittest -v tests/test_lid_module.py      # or: python -m tutor.lid_module --test
 """
 
 import unicodedata
 import unittest
 
-from lid_module import (EN, OTHER, VI, HeuristicScorer, LIDResult, WordLevelLID,
-                        evaluate_tags, forward_backward, is_vi_syllable_shaped, tokenize)
+from tutor.lid_module import (EN, OTHER, VI, HeuristicScorer, LIDResult, WordLevelLID,
+                              evaluate_tags, forward_backward, is_vi_syllable_shaped, tokenize)
 
 
 def tag_of(res: LIDResult, token: str, nth: int = 0) -> str:
@@ -172,7 +172,7 @@ class TestComponents(unittest.TestCase):
         self.assertEqual(res.isolated_en, "book flight ticket to London")
 
     def test_missing_backend_falls_back(self):
-        with self.assertLogs("lid_module", level="WARNING"):
+        with self.assertLogs("tutor.lid_module", level="WARNING"):
             lid = WordLevelLID.from_config("fasttext", "/nonexistent/lid.176.ftz")
         self.assertIsNone(lid.backend)
 

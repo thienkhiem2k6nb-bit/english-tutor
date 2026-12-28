@@ -13,8 +13,8 @@ from __future__ import annotations
 import re
 from typing import Callable, List, Mapping, Optional, Sequence, Tuple
 
-from lid_module import VI, LIDResult
-from meaning import faithful, restore, words
+from tutor.lid_module import VI, LIDResult
+from tutor.meaning import faithful, restore, words
 
 # Short fragments around English words; longest match wins.
 PHRASES = {

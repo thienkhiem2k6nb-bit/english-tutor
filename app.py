@@ -16,11 +16,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
-from pipeline import TutorPipeline
+from tutor.pipeline import TutorPipeline
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("tutor.api")
-INDEX = Path(__file__).with_name("index.html")
+INDEX = Path(__file__).parent / "tutor" / "index.html"
 
 
 class ChatRequest(BaseModel):

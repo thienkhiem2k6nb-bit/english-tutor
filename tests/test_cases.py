@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import errant
 import pytest
 
-from cases import (adds_future, asks_again, find_issues, new_things, odd_reply, past_form, repaired, spelling_fix,
+from tutor.cases import (adds_future, asks_again, find_issues, new_things, odd_reply, past_form, repaired, spelling_fix,
                    third_person, usage_notes)
-from pipeline import Config, Corrector
+from tutor.pipeline import Config, Corrector
 
 
 @pytest.fixture(scope="module")

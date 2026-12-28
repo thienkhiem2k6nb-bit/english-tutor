@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import create_app
-from pipeline import (Config, ContextBuffer, Dialogue, Edit, TutorPipeline, apply_edits,
+from tutor.pipeline import (Config, ContextBuffer, Dialogue, Edit, TutorPipeline, apply_edits,
                       build_lid, compose_full_sentence, extract_edits, overlaps, softmax_weights,
                       vote_edits)
 

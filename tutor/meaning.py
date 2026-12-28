@@ -11,7 +11,7 @@ import re
 from difflib import SequenceMatcher
 from typing import List, Sequence, Tuple
 
-from cases import _BASE, spelling_fix
+from tutor.cases import _BASE, spelling_fix
 
 _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*|\d+(?:[.,:]\d+)*")
 _PERSON = {w: k for k, ws in {

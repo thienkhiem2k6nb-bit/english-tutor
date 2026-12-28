@@ -172,7 +172,7 @@ def main() -> int:
         os.environ.setdefault("OMP_NUM_THREADS", str(max(1, (os.cpu_count() or 2) // 3)))
     from main import choose_device
     choose_device()
-    from pipeline import Config, TutorPipeline     # Config đọc biến môi trường khi import
+    from tutor.pipeline import Config, TutorPipeline     # Config đọc biến môi trường khi import
 
     cases = [c for c in CASES if not args.groups or c.group in args.groups]
     with tempfile.TemporaryDirectory() as folder:

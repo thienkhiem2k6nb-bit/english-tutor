@@ -1,7 +1,7 @@
 import pytest
 
-from bilingual import from_phrases, full_draft
-from pipeline import build_lid
+from tutor.bilingual import from_phrases, full_draft
+from tutor.pipeline import build_lid
 
 LID = build_lid()
 

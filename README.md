@@ -19,24 +19,30 @@ U ──> Stage 1: word-level LID (diacritics + phonotactics + wordfreq + HMM) �
 
 ## Project structure
 
+Run `main.py`, `app.py` and `trial_cases.py` directly; the rest is grouped by purpose.
+
 | Path | Contents |
 |---|---|
-| `pipeline.py` | The three stages, context buffer, model loading |
-| `lid_module.py` | Word-level language identification |
-| `bilingual.py` | Whole utterance in English with the learner's words kept (`DIALOGUE_MODE=bilingual`) |
-| `meaning.py` | Refuses translations and edits that change what the learner said |
-| `names.py` | Finds Vietnamese names and protects them from translation and correction |
-| `cases.py` | Clear spelling, agreement and tense errors; usage notes; check that replies invent nothing |
-| `session_store.py` | Conversation history in SQLite |
-| `explain.py` | Vietnamese explanation for each correction, from its ERRANT error type |
-| `app.py`, `index.html` | FastAPI server and web page |
-| `evaluate.py` | GEC evaluation (ERRANT P/R/F0.5, GLEU) |
-| `paper_experiments.py` | Tables, figures, latency and N sweep for the paper |
-| `run_experiments.py` | Metrics with CI, K ablation, BEA-2019 grid, sample conversations -> `results/experiment/` |
-| `pick_examples.py` | Selects qualitative examples |
-| `m2.py` | M² scoring helper |
-| `test_*.py` | Unit tests (no model download needed) |
+| `main.py` | Console tutor, or the web page with `--web`; starts in `bilingual` mode |
+| `app.py` | FastAPI server |
 | `trial_cases.py` | End-to-end cases with the real models (`trial_cases.py thi ten --no-chat` runs some groups only) |
+| **`tutor/`** | **The system** |
+| `tutor/pipeline.py` | The three stages, context buffer, model loading |
+| `tutor/lid_module.py` | Word-level language identification |
+| `tutor/bilingual.py` | Whole utterance in English with the learner's words kept (`DIALOGUE_MODE=bilingual`) |
+| `tutor/meaning.py` | Refuses translations and edits that change what the learner said |
+| `tutor/names.py` | Finds Vietnamese names and protects them from translation and correction |
+| `tutor/cases.py` | Clear spelling, agreement and tense errors; usage notes; check that replies invent nothing |
+| `tutor/explain.py` | Vietnamese explanation for each correction, from its ERRANT error type |
+| `tutor/session_store.py` | Conversation history in SQLite |
+| `tutor/index.html` | Web page |
+| **`experiments/`** | **The paper's experiments**, run as `python -m experiments.<name>` |
+| `experiments/evaluate.py` | GEC evaluation (ERRANT P/R/F0.5, GLEU) |
+| `experiments/paper_experiments.py` | Tables, figures, latency and N sweep for the paper |
+| `experiments/run_experiments.py` | Metrics with CI, K ablation, BEA-2019 grid, sample conversations -> `results/experiment/` |
+| `experiments/pick_examples.py` | Selects qualitative examples |
+| `experiments/m2.py` | M² scoring helper |
+| `tests/` | Unit tests (no model download needed) |
 | `results/` | Paper tables and figures |
 | `Dockerfile` | Container for Hugging Face Spaces (port 7860) |
 
@@ -120,38 +126,38 @@ own licences: [JFLEG](https://github.com/keisks/jfleg) (CC BY-NC-SA 4.0) and CoN
 git clone --depth 1 https://github.com/keisks/jfleg data/jfleg
 git clone --depth 1 https://github.com/nusnlp/m2scorer third_party/m2scorer
 export CUDA_VISIBLE_DEVICES=          # paper runs use CPU, seed 42
-.venv/bin/python paper_experiments.py import     # prepare inputs (see note below)
-.venv/bin/python paper_experiments.py check
-.venv/bin/python paper_experiments.py table2     # table2_summary.{csv,md}
-.venv/bin/python paper_experiments.py figure     # fig_grouped_metrics.png
-.venv/bin/python paper_experiments.py latency
-.venv/bin/python paper_experiments.py generate --N 2 8 12   # slow, resumable
-.venv/bin/python paper_experiments.py sweep
-.venv/bin/python pick_examples.py                # qualitative_candidates.md
+.venv/bin/python -m experiments.paper_experiments import     # prepare inputs (see note below)
+.venv/bin/python -m experiments.paper_experiments check
+.venv/bin/python -m experiments.paper_experiments table2     # table2_summary.{csv,md}
+.venv/bin/python -m experiments.paper_experiments figure     # fig_grouped_metrics.png
+.venv/bin/python -m experiments.paper_experiments latency
+.venv/bin/python -m experiments.paper_experiments generate --N 2 8 12   # slow, resumable
+.venv/bin/python -m experiments.paper_experiments sweep
+.venv/bin/python -m experiments.pick_examples                # qualitative_candidates.md
 ```
 
 `import` reads the authors' N=4 beam outputs and data files (`--team PATH`), which are not
 distributed here. Without them, `table2` and later steps will not run as-is; the
 published outputs are in `results/`.
 
-JSON and CSV export of everything (after `import`), see `run_experiments.py --help`:
+JSON and CSV export of everything (after `import`), see `python -m experiments.run_experiments --help`:
 
 ```bash
-.venv/bin/python paper_experiments.py generate --N 1 2     # beams for the K ablation, slow
-.venv/bin/python run_experiments.py latency                # keep the machine idle
-.venv/bin/python run_experiments.py conversations
-.venv/bin/python run_experiments.py metrics
-.venv/bin/python run_experiments.py ablation
-.venv/bin/python run_experiments.py report
+.venv/bin/python -m experiments.paper_experiments generate --N 1 2     # beams for the K ablation, slow
+.venv/bin/python -m experiments.run_experiments latency                # keep the machine idle
+.venv/bin/python -m experiments.run_experiments conversations
+.venv/bin/python -m experiments.run_experiments metrics
+.venv/bin/python -m experiments.run_experiments ablation
+.venv/bin/python -m experiments.run_experiments report
 ```
 
-`run_experiments.py tune` (optional) needs
+`python -m experiments.run_experiments tune` (optional) needs
 [W&I+LOCNESS v2.1](https://www.cl.cam.ac.uk/research/nl/bea2019st/) unpacked in `data/bea19/`.
 
 Standalone JFLEG evaluation, which only needs the clone above:
 
 ```bash
-.venv/bin/python evaluate.py --num-beams 2 4 8
+.venv/bin/python -m experiments.evaluate --num-beams 2 4 8
 ```
 
 ## Known limitations

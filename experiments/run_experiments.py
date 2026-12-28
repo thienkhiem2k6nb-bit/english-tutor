@@ -1,12 +1,12 @@
 """Reproduce the paper's numbers and export them as JSON + CSV (results/experiment/).
 
-  python paper_experiments.py generate --N 1 2     beams for the K ablation (slow, resumable)
-  python run_experiments.py latency                CPU latency for K = 1 2 4 (slow, resumable)
-  python run_experiments.py conversations          code-switched dialogues, both models
-  python run_experiments.py metrics                CoNLL-2014 and JFLEG, 3 methods, 95% CI
-  python run_experiments.py ablation               P/R/F0.5/latency for K = 1 2 4
-  python run_experiments.py tune                   optional grid search on 500 BEA-2019 dev sentences
-  python run_experiments.py report                 config.json + summary on the console
+  python -m experiments.paper_experiments generate --N 1 2     beams for the K ablation (slow, resumable)
+  python -m experiments.run_experiments latency                CPU latency for K = 1 2 4 (slow, resumable)
+  python -m experiments.run_experiments conversations          code-switched dialogues, both models
+  python -m experiments.run_experiments metrics                CoNLL-2014 and JFLEG, 3 methods, 95% CI
+  python -m experiments.run_experiments ablation               P/R/F0.5/latency for K = 1 2 4
+  python -m experiments.run_experiments tune                   optional grid search on 500 BEA-2019 dev sentences
+  python -m experiments.run_experiments report                 config.json + summary on the console
 
 Both models are frozen. tau and T are fixed before the test sets are touched; ``tune`` only
 reads BEA-2019. K = num_beams = num_return_sequences.
@@ -31,10 +31,10 @@ from pathlib import Path
 
 import numpy as np
 
-from evaluate import Aligner, errant_counts, load_m2, select
-from paper_experiments import (B, DATASETS, LABEL, METHODS, ROOT, SEED, T, TAU, TEAM, Bench, Generator,
+from experiments.evaluate import Aligner, errant_counts, load_m2, select
+from experiments.paper_experiments import (B, DATASETS, LABEL, METHODS, ROOT, SEED, T, TAU, TEAM, Bench, Generator,
                                beam_file, prf_array, read_lines, save_json, score, sources_of)
-from pipeline import Config, ContextBuffer, Dialogue
+from tutor.pipeline import Config, ContextBuffer, Dialogue
 
 OUT = ROOT / "results" / "experiment"
 KS = (1, 2, 4)
@@ -116,7 +116,7 @@ def cmd_ablation(args) -> None:
                           "postprocessing_ms_mean": post[m], "latency_sentences": len(lat or [])}
                 for scorer in stats:
                     if scorer == "GLEU":
-                        from evaluate import gleu_score
+                        from experiments.evaluate import gleu_score
                         rows.append({**common, "scorer": scorer, "GLEU": gleu_score(stats[scorer]) * 100})
                     else:
                         p, r, f = map(float, prf_array(stats[scorer].sum(0)))
@@ -208,8 +208,8 @@ def same(a: str, b: str) -> bool:
 def cmd_conversations(args) -> None:
     import torch
 
-    from pipeline import TutorPipeline
-    from session_store import SessionStore
+    from tutor.pipeline import TutorPipeline
+    from tutor.session_store import SessionStore
 
     torch.manual_seed(SEED)
     # Algorithm 1 exactly as specified: without the extra boundary rule of the web demo.

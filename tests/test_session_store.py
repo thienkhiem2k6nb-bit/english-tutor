@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from session_store import SessionStore
+from tutor.session_store import SessionStore
 
 
 def _worker(path, name, n):

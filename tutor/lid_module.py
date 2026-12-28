@@ -700,8 +700,9 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
     if args.test:
         import os
         import unittest
-        here = os.path.dirname(os.path.abspath(__file__))
-        suite = unittest.defaultTestLoader.discover(here, pattern="test_lid_module.py")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        suite = unittest.defaultTestLoader.discover(os.path.join(root, "tests"), pattern="test_lid_module.py",
+                                                    top_level_dir=os.path.join(root, "tests"))
         ok = unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
         return 0 if ok else 1
 

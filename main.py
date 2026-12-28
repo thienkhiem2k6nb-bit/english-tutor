@@ -47,7 +47,7 @@ def show(result: dict) -> None:
 
 async def chat() -> None:
     # Import sau choose_device(): Config đọc biến môi trường ngay khi import.
-    from pipeline import TutorPipeline
+    from tutor.pipeline import TutorPipeline
 
     print("Đang nạp model, lần đầu có thể lâu...")
     tutor = TutorPipeline()

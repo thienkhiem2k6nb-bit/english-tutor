@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Tuple
 
-from lid_module import WORD, is_vi_syllable_shaped, strip_diacritics, tokenize
+from tutor.lid_module import WORD, is_vi_syllable_shaped, strip_diacritics, tokenize
 
 _SURNAMES = set("nguyễn trần lê phạm hoàng huỳnh phan vũ võ đặng bùi đỗ hồ ngô dương lý đinh trịnh "
                 "đoàn lâm mai trương tạ cao lương phùng tô hà châu quách".split())
