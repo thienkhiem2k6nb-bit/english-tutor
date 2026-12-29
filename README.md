@@ -166,6 +166,13 @@ JSON and CSV export of everything (after `import`), see `python -m experiments.r
 `python -m experiments.run_experiments tune` (optional) needs
 [W&I+LOCNESS v2.1](https://www.cl.cam.ac.uk/research/nl/bea2019st/) unpacked in `data/bea19/`.
 
+Every table and figure of the Results section from fresh GPU output (float16; fetches missing corpora
+and the M² scorer; needs `pip install matplotlib`; `--limit 10` is a smoke test):
+
+```bash
+.venv/bin/python -m experiments.export_eval_outputs --output-dir eval_outputs
+```
+
 Standalone JFLEG evaluation, which only needs the clone above:
 
 ```bash
