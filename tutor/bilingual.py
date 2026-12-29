@@ -154,11 +154,14 @@ def complete_first(lid: LIDResult, translations: Sequence[str], pieces: Sequence
     return [translations[k] for k in sorted(range(len(translations)), key=rank)]
 
 
-def pick_supported(candidates: Sequence[str], translations: Sequence[str]) -> str:
+def pick_supported(candidates: Sequence[str], translations: Sequence[str],
+                   names: Sequence[str] = ()) -> str:
     """The fragment translation best supported by the translations of the whole sentence.
     A fragment alone is easily misread: "bác sĩ" -> "I'm sorry, doctor"."""
     known = {w.lower() for t in translations for w in words(t)}
     options = [p.strip(" .-") for c in candidates for p in (c, *c.split(","))]
+    # "for Peter, and then ..." must not be cut down to the part without the name.
+    options = [o for o in options if all(n in words(o.replace("'s", "")) for n in names)]
     options = [o for o in options if words(o) and not _MENU_TEXT.search(o)] or [candidates[0]]
 
     def support(o):
@@ -261,7 +264,17 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
             draft = whole_draft(lid, complete_first(lid, found, translate(segments)), names)
             if draft:
                 return draft
-        translate = lambda texts: [pick_supported(nbest(t), translations) for t in texts]
+
+        def translate(texts):
+            out = []
+            for t in texts:
+                here = [n for n in names if n in words(t)]
+                options = nbest(t)
+                kept = [o for o in options if all(n in words(o.replace("'s", "")) for n in here)]
+                if here and not kept:                   # better clumsy than without the name
+                    kept = [f"{options[0].rstrip(' .')} {' and '.join(here)}"]
+                out.append(pick_supported(kept or options, translations, here))
+            return out
 
     question = _QUESTION.match(text)
     end_text = question.start(1) if question else len(text)          # without "không?"
@@ -304,6 +317,25 @@ def full_draft(lid: LIDResult, translate: Callable[[List[str]], List[str]],
             out += text[start:end]
         pos = end
     return out.rstrip() + ("?" if question else ""), spans
+
+
+_SENTENCE_END = re.compile(r"(?<=[^\W\d_][.!?…])(?<!Mr\.)(?<!Mrs\.)(?<!Ms\.)(?<!Dr\.)(?<!\b\w\.)\s+(?=\w)")
+
+
+def draft_by_sentence(text: str, lid, translate, nbest=None, names: Sequence[str] = ()):
+    """``full_draft`` sentence by sentence: of a longer message the translator only renders the
+    beginning. ``lid``: function text -> LIDResult."""
+    out, spans = "", []
+    for part in _SENTENCE_END.split(text):
+        if not part.strip():
+            continue
+        draft, own = full_draft(lid(part), translate, nbest,
+                                tuple(n for n in names if n in words(part.replace("'s", ""))))
+        if out and draft:
+            out += " " if out[-1] in ".!?…" else ". "
+        spans += [(a + len(out), b + len(out)) for a, b in own]
+        out += draft
+    return out, spans
 
 
 def _join(left: str, right: str) -> str:

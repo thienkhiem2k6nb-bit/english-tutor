@@ -101,7 +101,9 @@ function feedbackCard(data) {
     box.appendChild(el("div", "sentence", data.full_corrected));
     card.appendChild(box);
   }
+  if (data.notice) card.appendChild(el("div", "note", "⚠ " + data.notice));
   const gec = data.gec;
+  const claude = gec?.mode === "claude";       // no votes and scores to show
   if (!gec) {
     card.appendChild(el("div", "", "Không tìm thấy phần tiếng Anh trong câu này."));
   } else {
@@ -110,11 +112,11 @@ function feedbackCard(data) {
       if (seg.edit === null) { line.append(seg.text); continue; }
       const e = gec.edits[seg.edit];
       const mark = el("span");
-      mark.title = `S(e) = ${e.score.toFixed(2)} · ${e.type}`;
+      mark.title = claude ? e.explanation : `S(e) = ${e.score.toFixed(2)} · ${e.type}`;
       if (e.original) mark.appendChild(el("del", "", e.original));
       if (e.original && seg.text) mark.append(" ");
       if (seg.text) mark.appendChild(el("ins", "", seg.text));
-      mark.appendChild(el("sup", "", e.score.toFixed(2)));
+      if (!claude) mark.appendChild(el("sup", "", e.score.toFixed(2)));
       line.append(mark);
       if (!seg.text) line.append(" ");
     }
@@ -122,19 +124,22 @@ function feedbackCard(data) {
     if (gec.too_long) {
       card.appendChild(el("div", "tag", "⚠ Câu quá dài nên chưa được sửa, hãy chia thành các câu ngắn hơn"));
     } else if (!gec.edits.length) {
-      card.appendChild(el("div", "tag", "✓ Không có chỉnh sửa nào đạt ngưỡng đồng thuận"));
+      card.appendChild(el("div", "tag", 
+        claude ? "✓ Không có lỗi nào cần sửa" : "✓ Không có chỉnh sửa nào đạt ngưỡng đồng thuận"));
     } else {
       const list = el("ul");
       for (const e of gec.edits) {
         const li = el("li");
-        li.appendChild(el("span", "tag", e.type));
+        if (e.type) li.appendChild(el("span", "tag", e.type));
         if (e.origin === "translation") li.appendChild(el("span", "tag", "phần dịch, không phải lỗi của bạn"));
         li.appendChild(el("del", "", e.original || "∅"));
         li.append("→");
         li.appendChild(el("ins", "", e.correction || "∅"));
-        const meter = el("meter");
-        meter.min = 0; meter.max = 1; meter.value = e.score;
-        li.append(meter, `S(e) ${e.score.toFixed(2)}`);
+        if (!claude) {
+          const meter = el("meter");
+          meter.min = 0; meter.max = 1; meter.value = e.score;
+          li.append(meter, `S(e) ${e.score.toFixed(2)}`);
+        }
         if (e.explanation) li.appendChild(el("div", "why", "💡 " + e.explanation));
         list.appendChild(li);
       }
@@ -155,7 +160,8 @@ function feedbackCard(data) {
   details.append(el("div", "", "Stage 1 – p(EN) từng từ:"), toks,
                  el("div", "", `U_EN: ${data.u_en || "∅"}`),
                  el("div", "", `Bản nháp cả câu: ${data.draft ?? "∅"}`),
-                 el("div", "", `Sau khi sửa lỗi rõ ràng (đầu vào CoEdIT): ${gec?.source ?? "∅"}`),
+                 el("div", "", claude ? `Câu do ${gec.model} viết`
+                   : `Sau khi sửa lỗi rõ ràng (đầu vào CoEdIT): ${gec?.source ?? "∅"}`),
                  el("div", "", `Chat input (${data.dialogue_mode}): ${data.chat_input}`),
                  el("div", "", `Context C: ${data.context || "∅"}`));
   for (const c of (gec ? gec.candidates : []))

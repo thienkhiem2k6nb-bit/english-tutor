@@ -29,12 +29,16 @@ def choose_device() -> None:
 def show(result: dict) -> None:
     print(f"\n  Phần tiếng Anh : {result['u_en'] or '(không có)'}")
     gec = result["gec"]
-    if result.get("draft"):
+    claude = bool(gec) and gec.get("mode") == "claude"
+    if result.get("notice"):
+        print(f"  ⚠ {result['notice']}")
+    if result.get("draft") and not claude:
         print(f"  Bản nháp cả câu: {result['draft']}")
     if result.get("full_corrected"):
         print(f"  Câu hoàn chỉnh : {result['full_corrected']}")
     if gec:
-        print(f"  Đã sửa         : {gec['corrected']}")
+        if not claude:                          # với Claude, đây chính là câu hoàn chỉnh
+            print(f"  Đã sửa         : {gec['corrected']}")
         for e in gec["edits"]:
             mark = "  (phần dịch, không phải lỗi của bạn)" if e.get("origin") == "translation" else ""
             print(f"      {e['original'] or '∅'} → {e['correction'] or '∅'}{mark}")

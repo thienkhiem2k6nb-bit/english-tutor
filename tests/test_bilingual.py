@@ -94,3 +94,25 @@ def test_menu_texts_never_reach_the_draft():
     lid = build_lid()("meeting sắp start rồi")
     out, _ = full_draft(lid, lambda ts: ts, lambda t: ["_Other Organiser", "soon"])
     assert "Organiser" not in out
+
+
+def test_piecewise_translation_keeps_the_name():
+    lid = build_lid()("tôi show code cho thầy Peter rồi thầy bấm run")
+    def nbest(t):
+        return ["and he'll push", "for Peter, and he'll push"] if t.startswith("cho") else ["I"]
+    out, _ = full_draft(lid, lambda ts: ts, nbest, ("Peter",))
+    assert "Peter" in out
+
+
+def test_every_sentence_of_a_message_is_translated():
+    from tutor.bilingual import draft_by_sentence
+    table = {"Tôi like coffee.": "I like coffee.", "Lan cũng vậy.": "So does Lan."}
+    out, spans = draft_by_sentence("Tôi like coffee. She likes tea. Lan cũng vậy.", build_lid(),
+                                   lambda ts: [table.get(t, t) for t in ts], lambda t: [table.get(t, "")])
+    assert out == "I like coffee. She likes tea. So does Lan."
+    assert [out[a:b] for a, b in spans] == ["like", "coffee", "She likes tea."]
+
+
+def test_titles_do_not_end_a_sentence():
+    from tutor.bilingual import _SENTENCE_END
+    assert len(_SENTENCE_END.split("I met Mr. Peter at 10.30 today. He is nice!")) == 2

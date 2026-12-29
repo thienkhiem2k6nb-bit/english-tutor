@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Tuple
 
-from tutor.lid_module import WORD, is_vi_syllable_shaped, strip_diacritics, tokenize
+from tutor.lid_module import PUNCT, WORD, Token, is_vi_syllable_shaped, strip_diacritics, tokenize
 
 _SURNAMES = set("nguyễn trần lê phạm hoàng huỳnh phan vũ võ đặng bùi đỗ hồ ngô dương lý đinh trịnh "
                 "đoàn lâm mai trương tạ cao lương phùng tô hà châu quách".split())
@@ -97,15 +97,22 @@ _LOWER_WORDS = {"anh hùng", "anh minh", "anh em", "chị em", "ông bà", "bà 
 # Also English words: a name only after a title, or before a Vietnamese word such as "là".
 _ENGLISH = {"my", "an", "long", "hung", "dung", "so", "to", "do", "can", "may", "in", "on", "no", "ha", "hen"}
 
-_STAND_INS = {"m": ["Peter", "David", "Robert", "Kevin", "Daniel"],
-              "f": ["Mary", "Anna", "Linda", "Susan", "Julia"],
+_STAND_INS = {"m": ["Peter", "David", "Robert", "Kevin", "Daniel", "Michael", "Thomas", "George", "Paul", "Steven"],
+              "f": ["Mary", "Anna", "Linda", "Susan", "Julia", "Sarah", "Emma", "Laura", "Alice", "Helen"],
               "place": ["London", "Paris", "Madrid", "Berlin", "Boston"],
               "dish": ["pizza", "pasta", "sushi"]}
 
 
 def _find(text: str) -> List[Tuple[int, int, str]]:
     """[(start, end, "m" | "f" | "place" | "dish")] in reading order."""
-    toks = [t for t in tokenize(text)]
+    toks = []
+    for t in tokenize(text):                             # "Tuấn's" -> "Tuấn" + "'s"
+        owner = re.fullmatch(r"(\w+)(['’]s)", t.text)
+        if owner and (not t.text.isascii() or owner[1].lower() in _GIVEN - _ENGLISH):
+            cut = t.start + len(owner[1])
+            toks += [Token(owner[1], WORD, t.start, cut), Token(owner[2], PUNCT, cut, t.end)]
+        else:
+            toks.append(t)
     low = [t.text.lower() for t in toks]
     shouting = text.isupper()
     out, i = [], 0
@@ -153,6 +160,15 @@ def _find(text: str) -> List[Tuple[int, int, str]]:
             after in _ACTS or after and not is_vi_syllable_shaped(after))
         if before in _TITLES and low[k] in _GIVEN and not compound and ends(k + 1) \
                 and not (low[k].isascii() and before in {"con", "bà", "ông"} or low[k] in _ENGLISH | {"trai", "sinh", "học"}):
+            return k + 1
+        # "thầy đức mở ...": after a title the clear names need no more evidence. Left out are
+        # words of their own: "thầy bảo" (said), "anh quốc" (England), "chú duy nhất" (only).
+        if before in _TITLES - {"con", "mẹ", "bố", "ba", "má"} and not compound and not low[k].isascii() \
+                and low[k] in _CLEAR - {"bảo", "quốc", "việt", "toàn", "hiếu", "thịnh", "phúc", "cường", "khôi"}:
+            return k + 1
+        # "khiêm và nam": the partner of a name.
+        if before in {"và", "and", ","} and k > 1 and low[k - 2] in _CLEAR \
+                and low[k] in _GIVEN - _ENGLISH - _WORD_FIRST and ends(k + 1):
             return k + 1
         if low[k] in _GIVEN - _ENGLISH - _WORD_FIRST and ends(k + 1) and before not in _TITLES and (
                 before in _MEETS or after in _ACTS
@@ -214,7 +230,12 @@ def _find(text: str) -> List[Tuple[int, int, str]]:
                     clear = not here and not word(nxt) or not here and low[nxt] in _AFTER_NAME or not here and not (
                         is_vi_syllable_shaped(low[nxt]) and not low[nxt].isascii())
                     called_out = low[nxt:nxt + 1] == [","] or low[nxt:nxt + 1] and low[nxt] in _ACTS
-                    if low[i] not in _GIVEN or low[i] in _TITLES or not clear \
+                    # "Thân và Dương": joined to another capitalised name, any syllable may be one.
+                    pair = word(nxt) and low[nxt] in {"và", "and"} and capital(nxt + 1) \
+                        and low[nxt + 1] in _GIVEN - _WORD_FIRST and low[i] not in _TITLES | _OPENERS | _COUNTRIES
+                    if pair:
+                        pass
+                    elif low[i] not in _GIVEN or low[i] in _TITLES or not clear \
                             or low[i] in _WORD_FIRST and not called_out:
                         start = j
             if j > start and j - start == 1:
@@ -223,7 +244,9 @@ def _find(text: str) -> List[Tuple[int, int, str]]:
                         and not (word(j) and low[j] in _AFTER_NAME and not low[j].isascii()):
                     start = j
             if j > start and j - start == 1:
-                if low[start] in _NOT_NAMES | _COUNTRIES and (
+                paired = opens(start) and word(j) and low[j] in {"và", "and"} and capital(j + 1) \
+                    and low[j + 1] in _GIVEN - _WORD_FIRST
+                if not paired and low[start] in _NOT_NAMES | _COUNTRIES and (
                         before in _COUNTRY_CUES or low[start] not in _GIVEN):
                     start = j
                 elif low[start] in _TITLES and not low[start] in _GIVEN:
@@ -238,12 +261,26 @@ def _find(text: str) -> List[Tuple[int, int, str]]:
     return out
 
 
+def person_names(text: str) -> List[str]:
+    """People's names in ``text``, as typed."""
+    return [text[a:b] for a, b, kind in _find(text) if kind in ("m", "f")]
+
+
 def mask_names(text: str) -> Tuple[str, Dict[str, str]]:
-    """(text with stand-ins, {stand-in: real name in English spelling})."""
+    """(text with stand-ins, {stand-in: real name}). People keep the spelling the learner typed,
+    with its marks (Đức, Thân); places and dishes get their English one (Hanoi, Da Nang, pho)."""
     used: Dict[str, str] = {}                            # name as typed -> stand-in
     real: Dict[str, str] = {}
     out, pos = "", 0
-    for start, end, kind in _find(text):
+    found = _find(text)
+    # The same name further on, where the context alone would not show it.
+    for start, end, kind in list(found):
+        name = text[start:end]
+        if kind in "mf" and name[0].isupper() and (not name.isascii() or " " in name):
+            for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", text):
+                if all(m.end() <= a or b <= m.start() for a, b, _ in found):
+                    found.append((m.start(), m.end(), kind))
+    for start, end, kind in sorted(found):
         name = text[start:end]
         key = " ".join(name.lower().split())
         if key not in used:
@@ -252,7 +289,7 @@ def mask_names(text: str) -> Tuple[str, Dict[str, str]]:
                 continue
             used[key] = free[0]
             real[free[0]] = _DISHES.get(key) or _PLACES.get(key) or " ".join(
-                w[:1].upper() + w[1:] for w in strip_diacritics(name).split())
+                w[:1].upper() + w[1:] for w in (name if kind in "mf" else strip_diacritics(name)).split())
         lead = text[pos:start]
         noun = re.search(r"(?:^|\s)(\w+)\s+$", lead)
         if kind == "place" and noun and noun[1].lower() in _LANDMARKS:
@@ -264,6 +301,14 @@ def mask_names(text: str) -> Tuple[str, Dict[str, str]]:
         out += lead + used[key]
         pos = end
     return out + text[pos:], real
+
+
+def respell(text: str, *sources: str) -> str:
+    """Marks back on the names of a reply. The chatbot reads and writes "Duc", because its
+    vocabulary has no "Đức"; ``sources`` are the texts with the learner's spelling."""
+    typed = {strip_diacritics(w): w for s in sources for w in re.findall(r"\w+", s)
+             if not w.isascii() and w[0].isupper()}
+    return re.sub(r"\w+", lambda m: typed.get(m[0], m[0]), text)
 
 
 def unmask(value, real: Dict[str, str]):

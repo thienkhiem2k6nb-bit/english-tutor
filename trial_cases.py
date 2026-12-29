@@ -77,11 +77,11 @@ CASES = [Case(group, text, tuple(accepted)) for group, text, *accepted in [
      "I have not finished the report", "I didn't finish the report",
      "I haven't finished the report yet", "I have not yet finished the report"),
     # Tên riêng, địa danh, món ăn
-    ("ten", "Hôm qua tôi met Hương at the park", "Yesterday I met Huong at the park",
-     "I met Huong at the park yesterday"),
+    ("ten", "Hôm qua tôi met Hương at the park", "Yesterday I met Hương at the park",
+     "I met Hương at the park yesterday"),
     ("ten", "Bạn Hoa is my best friend", "Hoa is my best friend"),
     ("ten", "Tôi want to eat phở in Đà Nẵng", "I want to eat pho in Da Nang"),
-    ("ten", "Đức and Lan is my friends", "Duc and Lan are my friends"),
+    ("ten", "Đức and Lan is my friends", "Đức and Lan are my friends"),
     # Chỉ có tiếng Việt, và đầu vào lạ
     ("viet", "Tôi thích đọc sách", "I like reading books", "I like to read books", "I like reading",
      "I love reading books", "I like to read", "I love reading", "I love to read books"),

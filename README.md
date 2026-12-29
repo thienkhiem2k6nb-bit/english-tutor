@@ -30,6 +30,7 @@ Run `main.py`, `app.py` and `trial_cases.py` directly; the rest is grouped by pu
 | `tutor/pipeline.py` | The three stages, context buffer, model loading |
 | `tutor/lid_module.py` | Word-level language identification |
 | `tutor/bilingual.py` | Whole utterance in English with the learner's words kept (`DIALOGUE_MODE=bilingual`) |
+| `tutor/claude_rewriter.py` | The same by the Claude API (`BILINGUAL_ENGINE=claude`): one call, names checked |
 | `tutor/meaning.py` | Refuses translations and edits that change what the learner said |
 | `tutor/names.py` | Finds Vietnamese names and protects them from translation and correction |
 | `tutor/cases.py` | Clear spelling, agreement and tense errors; usage notes; check that replies invent nothing |
@@ -74,6 +75,8 @@ Open http://127.0.0.1:8000. There is no authentication.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DIALOGUE_MODE` | `paper` | `paper`: FLAN-T5 reads the raw message. `bilingual`: whole-sentence tutoring, see below; also loads `Helsinki-NLP/opus-mt-vi-en` (about 290 MB) |
+| `BILINGUAL_ENGINE` | `local` | Bilingual mode only. `claude`: the Claude API writes the English sentence; messages are sent to Anthropic and billed. `local`: nothing leaves the computer |
+| `CLAUDE_MODEL` | `claude-haiku-5-5` | Model for `BILINGUAL_ENGINE=claude` |
 | `EDIT_MODE` | `voting` | `voting` or `filtering` (Algorithm 1) |
 | `SESSION_DB` | `sessions.db` | SQLite file with the conversation history, in plain text; must be on a local disk. Sessions unused for 30 days are deleted at start-up |
 | `MT_DEVICE` | `cpu` | Device of the translation model |
@@ -94,6 +97,14 @@ docker run -p 7860:7860 english-tutor
 
 This mode is not the system of the paper; `paper` mode and the experiments do not use it.
 
+With `BILINGUAL_ENGINE=claude`, Claude writes the English sentence, lists the learner's mistakes and
+explains them in Vietnamese. People's names must come back exactly as typed, otherwise it is asked
+once more. Without network, credit or a valid key the local steps below are used and the page says
+so. FLAN-T5 still writes the reply. Credentials: `ant auth login   # or set ANTHROPIC_API_KEY, ant
+CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`.
+
+The steps of the `local` engine:
+
 1. `tooday, tôi ate bữa sáng` -> `tooday, I ate breakfast`: the whole message is
    translated, written as a sentence (capital, full stop) because the translator answers bare
    lower-case text with software menu strings, and the learner's own English forms are put back. A translation that loses a content
@@ -101,7 +112,7 @@ This mode is not the system of the paper; `paper` mode and the experiments do no
    In the piecewise case a classifier before an English noun becomes an article (`cái project` ->
    `the project`).
    Vietnamese names, places and dishes are swapped for names the models copy (`Hoa` -> `Mary`)
-   and put back afterwards without marks (`Hoa`, `Da Nang`), so `Đức` is not read as "Germany".
+   and put back afterwards: people as typed (`Đức`), places in English spelling (`Da Nang`). So `Đức` is not read as "Germany".
 2. Clear errors are repaired before the beam search: non-words, the verb form after an auxiliary
    (`didn't finished`), subject-verb agreement with a
    pronoun, and tense against a time expression (`yesterday`, `tomorrow`, or Vietnamese `đã`).

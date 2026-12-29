@@ -27,13 +27,14 @@ from typing import List, Optional, Sequence
 from rank_bm25 import BM25Plus
 from wordfreq import word_frequency
 
-from tutor.bilingual import full_draft
+from tutor.bilingual import draft_by_sentence
 from tutor.cases import (Issue, adds_future, asks_again, find_issues, new_things, odd_reply, repaired,
                    spelling_fix, usage_notes)
+from tutor.claude_rewriter import ClaudeRewriter, ClaudeUnavailable
 from tutor.explain import explain
-from tutor.lid_module import EN, VI, LIDResult, WordLevelLID
+from tutor.lid_module import EN, VI, LIDResult, WordLevelLID, strip_diacritics
 from tutor.meaning import changes_meaning
-from tutor.names import mask_names, unmask
+from tutor.names import mask_names, respell, unmask
 from tutor.session_store import SessionStore
 
 logger = logging.getLogger("tutor")
@@ -68,6 +69,10 @@ class Config:
     # "paper": FLAN-T5 reads the raw utterance U, as in the paper (default).
     # "bilingual": U becomes one English sentence, is corrected, then answered.
     dialogue_mode: str = field(default_factory=lambda: os.getenv("DIALOGUE_MODE", "paper"))
+    # Bilingual mode, who writes the English sentence. "local": MarianMT + CoEdIT.
+    # "claude": the Claude API (sends the message to Anthropic, costs money), "local" as backup.
+    bilingual_engine: str = field(default_factory=lambda: os.getenv("BILINGUAL_ENGINE", "local"))
+    claude_model: str = field(default_factory=lambda: os.getenv("CLAUDE_MODEL", "claude-haiku-5-5"))
     mt_model: str = "Helsinki-NLP/opus-mt-vi-en"
     # The main branch only has an old pickle checkpoint, which can run code when loaded;
     # this commit is Hugging Face's own safetensors conversion.
@@ -82,6 +87,8 @@ class Config:
             raise ValueError(f"EDIT_MODE must be 'filtering' or 'voting', not {self.edit_mode!r}")
         if self.dialogue_mode not in ("paper", "bilingual"):
             raise ValueError(f"DIALOGUE_MODE must be 'paper' or 'bilingual', not {self.dialogue_mode!r}")
+        if self.bilingual_engine not in ("local", "claude"):
+            raise ValueError(f"BILINGUAL_ENGINE must be 'local' or 'claude', not {self.bilingual_engine!r}")
 
 
 # ═══════════════════════════ Stage 1: word-level LID ═══════════════════════════
@@ -620,7 +627,7 @@ class Translator:
 # ═══════════════════════════ Stage 3: orchestration ════════════════════════════
 class TutorPipeline:
     def __init__(self, cfg: Optional[Config] = None, corrector=None, dialogue=None,
-                 translator=None, store: Optional[SessionStore] = None):
+                 translator=None, store: Optional[SessionStore] = None, rewriter=None):
         self.cfg = cfg or Config()
         self.store = store or SessionStore(self.cfg.session_db)
         self.lid = build_lid()
@@ -629,6 +636,10 @@ class TutorPipeline:
         self.translator = translator
         if self.cfg.dialogue_mode == "bilingual" and translator is None:
             self.translator = Translator(self.cfg)
+        self.rewriter = rewriter
+        if (self.cfg.dialogue_mode, self.cfg.bilingual_engine) == ("bilingual", "claude") \
+                and rewriter is None:
+            self.rewriter = ClaudeRewriter(self.cfg.claude_model)
         # Keeps the turns of a session ordered inside this process. An entry disappears
         # once no request uses it.
         self._locks: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()
@@ -646,14 +657,25 @@ class TutorPipeline:
                 masked = re.sub(rf"\bđã\s+(?={re.escape(following.token)})", "", masked, flags=re.I)
         # A lone "hoa" that is no name: without marks the LID takes it for English.
         masked = re.sub(r"\bhoa\b(?=\s*(?:[.,!?]|$|[a-z]+\b))", "flowers", masked)
-        if masked != lid.normalized:
-            lid = self.lid(masked)
-        draft, learner = full_draft(lid, self.translator.translate,
-                                    getattr(self.translator, "nbest", None), tuple(names))
+        draft, learner = draft_by_sentence(masked, self.lid, self.translator.translate,
+                                           getattr(self.translator, "nbest", None), tuple(names))
         if not learner or not draft:                    # nothing of the learner's to correct
             return None, unmask(draft, names)
         gec = self.corrector.correct_sentence(draft, learner, vi_past, tuple(names))
         return unmask(gec, names), unmask(draft, names)
+
+    def english_sentence(self, lid: LIDResult):
+        """Bilingual mode, branch A with the chosen engine. Returns (Y_GEC or None, draft,
+        notice for the learner or None)."""
+        notice = None
+        if self.rewriter is not None:
+            try:
+                gec = self.rewriter.rewrite(lid.raw_utterance)
+                return gec, gec["corrected"], None
+            except ClaudeUnavailable as exc:
+                logger.warning("Claude not used, falling back to the local models: %s", exc)
+                notice = f"Không dùng được Claude ({exc}). Câu này do mô hình trên máy sửa, có thể kém tự nhiên."
+        return (*self.correct_whole(lid), notice)
 
     def chat(self, session_id: str, text: str):
         """Branch B. ``text``: the user's turn as FLAN-T5 reads it. Returns (Y_chat, C)."""
@@ -662,7 +684,9 @@ class TutorPipeline:
                                turns=self.store.turns(session_id, mode))
         context = buffer.build(text)
         if mode == "bilingual":
-            return self.dialogue.grounded_reply(context, text, self.corrector.parse), context
+            reply = self.dialogue.grounded_reply(strip_diacritics(context), strip_diacritics(text),
+                                                 self.corrector.parse)
+            return respell(reply, context, text), context
         return self.dialogue.reply(context, text), context
 
     @staticmethod
@@ -678,10 +702,11 @@ class TutorPipeline:
             lock = self._locks[session_id] = asyncio.Lock()
         async with lock:
             lid = self.lid(utterance)                  # Stage 1
+            notice = None
 
             if self.cfg.dialogue_mode == "bilingual":
                 # The tutor answers the corrected sentence, so the branches run in turn.
-                (gec, draft), gec_ms = await self._timed(self.correct_whole, lid)
+                (gec, draft, notice), gec_ms = await self._timed(self.english_sentence, lid)
                 chat_input = gec["corrected"] if gec else draft
                 (reply, context), chat_ms = await self._timed(self.chat, session_id, chat_input)
             else:
@@ -717,6 +742,7 @@ class TutorPipeline:
             "draft": draft,                              # U in English, learner's words kept
             "full_corrected": full,
             "gec": gec,                                  # None when there is no English
+            "notice": notice,                            # Claude was not available
             "reply": reply,
             "context": context,
             "dialogue_mode": self.cfg.dialogue_mode,
