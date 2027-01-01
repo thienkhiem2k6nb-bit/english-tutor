@@ -1,0 +1,66 @@
+{
+  "flan_t5": {
+    "model": "google/flan-t5-large",
+    "device": "cpu",
+    "dtype": "torch.float32"
+  },
+  "note": "benchmark cases: corrections from the cached N=4 beams, no earlier turns in the dialogue",
+  "cases": [
+    {
+      "case": "Success: Precision",
+      "source": "Good 1: unnecessary Top-1 edit avoided (CoNLL-2014) #4 (matches reference)",
+      "history": [],
+      "Raw Input (U)": "It is almost imposible for us to keep way from it .",
+      "LID Output (U_EN)": "It is almost imposible for us to keep way from it .",
+      "CoEdIT Top-1": "It is almost impossible for us to keep our way from it .",
+      "N-best Edit Voting (Y_GEC)": "It is almost impossible for us to keep away from it .",
+      "Reference": "It is almost impossible for us to keep away from it .",
+      "FLAN-T5 Reply (Y_Chat)": "What does the narrator mean ?",
+      "lid_unchanged": true
+    },
+    {
+      "case": "Success: Code-switching",
+      "source": "hand-written, conversation 2",
+      "history": [
+        "Hello, I watched a movie with my sister last night."
+      ],
+      "Raw Input (U)": "Tôi nghĩ she don't like this movie",
+      "LID Output (U_EN)": "she don't like this movie",
+      "CoEdIT Top-1": "She doesn't like this movie.",
+      "N-best Edit Voting (Y_GEC)": "She doesn't like this movie.",
+      "Reference": "she doesn't like this movie",
+      "FLAN-T5 Reply (Y_Chat)": "What did you do with your sister last night?",
+      "lid_unchanged": null,
+      "reply_rerun": "What did you do with your sister last night?",
+      "reply_rerun_identical": true
+    },
+    {
+      "case": "Failure: Missed edit",
+      "source": "Failure 3: valid Top-1 edit dropped, support < τ (CoNLL-2014) #2 (∅→who have S=0.35)",
+      "history": [],
+      "Raw Input (U)": "At the same time , we are prepared to know when there are other members got this disease .",
+      "LID Output (U_EN)": "At the same time , we are prepared to know when there are other members got this disease .",
+      "CoEdIT Top-1": "At the same time , we are prepared to know when there are other members who have got this disease .",
+      "N-best Edit Voting (Y_GEC)": "At the same time , we are prepared to know when there are other members got this disease .",
+      "Reference": "At the same time , we are prepared to know when there are other members who have got this disease .",
+      "FLAN-T5 Reply (Y_Chat)": "We are prepared to know if there are other members with this disease .",
+      "lid_unchanged": true
+    },
+    {
+      "case": "Failure: Complex error",
+      "source": "hand-written, conversation 1",
+      "history": [
+        "Hi, I am planning a trip with my family next month."
+      ],
+      "Raw Input (U)": "Tôi muốn book một flight ticket to London",
+      "LID Output (U_EN)": "book flight ticket to London",
+      "CoEdIT Top-1": "Book a flight ticket to London",
+      "N-best Edit Voting (Y_GEC)": "Book a flight ticket to London",
+      "Reference": "book flight ticket to London",
+      "FLAN-T5 Reply (Y_Chat)": "Sure, what dates would you like to travel?",
+      "lid_unchanged": null,
+      "reply_rerun": "Sure, what dates would you like to travel?",
+      "reply_rerun_identical": true
+    }
+  ]
+}
